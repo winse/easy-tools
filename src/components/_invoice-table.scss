@@ -1,0 +1,140 @@
+@import "../common/variables";
+
+.invoice-table {
+  height: 423px;
+
+  display: flex;
+  flex-direction: column;
+
+  &-row {
+    display: flex;
+    gap: 20px;
+
+    font-size: 0.8em;
+  }
+
+  .table-cols-1,
+  .table-cols-2,
+  .table-cols-3,
+  .table-cols-4,
+  .table-cols-5 {
+    display: flex;
+    align-items: center;
+  }
+
+  .table-cols-1 {
+    width: 81px;
+  }
+
+  .table-cols-2 {
+    width: 65px;
+  }
+
+  .table-cols-3 {
+    width: 75px;
+  }
+
+  .table-cols-4 {
+    width: 201px;
+  }
+
+  .table-cols-5 {
+    flex-grow: 1;
+  }
+
+  &-head {
+    padding: 5px 0;
+    border-bottom: 1px solid $table-border-color;
+
+    user-select: none;
+
+    .table-cols-1,
+    .table-cols-2,
+    .table-cols-3,
+    .table-cols-4,
+    .table-cols-5 {
+      color: #8b97af;
+
+      text-align: left;
+    }
+
+    .table-cols-1,
+    .table-cols-2 {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+
+      &:hover {
+        color: #4f5d79
+      }
+    }
+
+    .table-cols-1 {
+      justify-content: end;
+    }
+
+    .bp5-button {
+      font-size: 0.9em;
+      margin-right: 10px;
+    }
+
+  }
+
+  &-body {
+    overflow-y: scroll;
+
+    .invoice-table-row {
+      padding: 18px 0;
+
+      .table-cols-5 {
+        color: #8b97af;
+      }
+    }
+  }
+
+  &-footer {
+    height: 60px;
+    background-color: #f5f7f9;
+
+    .invoice-table-row {
+      padding: 5px 0;
+      gap: 5px;
+
+      .table-cols-5 {
+        justify-content: end;
+        gap: 15px
+      }
+    }
+
+    .bp5-button {
+      font-size: 0.9em;
+    }
+  }
+
+  &-body,
+  &-footer {
+
+    .invoice-table-row {
+      max-height: 52px;
+
+      &:hover {
+        background-color: #f4f5f7;
+      }
+
+      .table-cols-1 {
+        text-align: center;
+        justify-content: center;
+      }
+
+      .table-cols-5 {
+        margin-right: 20px;
+      }
+
+      .bp5-control {
+        margin-bottom: 0px;
+      }
+    }
+
+  }
+
+}

@@ -1,0 +1,35 @@
+@import "../common/variables";
+
+.invoice {
+  width: 1080px;
+  width: 860px;
+
+  margin: auto;
+
+  .bp5-section-header {
+    border-bottom: none;
+  }
+
+  &-logo {
+    pointer-events: none;
+  }
+
+  &-content {
+    padding: 3px 30px;
+  }
+
+  &-table {
+    border: 1px solid $table-border-color;
+  }
+
+  &-actions {
+    display: flex;
+    gap: 15px;
+
+    margin: 27px 0;
+
+    .bp5-button {
+      padding: 10px 20px;
+    }
+  }
+}

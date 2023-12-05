@@ -1,0 +1,90 @@
+@import "../../common/variables";
+
+.image-list {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  column-gap: 12px;
+  row-gap: 8px;
+
+  padding: 8px 15px;
+
+  .image-cell {
+    border-radius: 3px;
+    padding: 8px;
+    text-align: center;
+
+    position: relative;
+
+    &:hover {
+      background-color: #f4f5f7;
+
+      .bp5-button {
+        display: flex;
+      }
+    }
+
+    &:active {
+      background-color: #e9ebef;
+    }
+
+    & > img {
+      max-width: 160px;
+      padding: 8px 15px;
+      border: solid 1px #d7d9de;
+      border-radius: 3px;
+    }
+
+    & > div.title {
+      // max-width: 160px;
+      word-wrap:break-word;
+      word-break:break-all;
+      // text-overflow:ellipsis;overflow:hidden;
+    }
+
+    .bp5-button {
+      display: none;
+
+      position: absolute;
+      right: 5px;
+      top: 1px;
+
+      border-radius: 12px;
+      min-width: 14px;
+      min-height: 14px;
+    }
+
+    &.draggable {
+      // cursor: move;
+    }
+
+    .dragging-hidden {
+      display: none;
+    }
+
+    // 拖拽
+    &-dragover {
+      position: relative;
+
+      &-before::before,
+      &-after::after {
+        position: absolute;
+        top: 0;
+        content: " ";
+        width: 2px;
+        height: 100%;
+        background-color: #215db0;
+      }
+
+      &-before::before {
+        left: 0;
+        margin-left: -5px;
+      }
+
+      &-after::after {
+        right: 0;
+        margin-right: -5px;
+      }
+    }
+
+  }
+}

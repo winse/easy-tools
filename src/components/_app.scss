@@ -1,6 +1,6 @@
 @import "../common/variables";
 
-.invoice {
+.#{$ns} {
   width: 1080px;
   width: 860px;
 
@@ -31,5 +31,9 @@
     .bp5-button {
       padding: 10px 20px;
     }
+  }
+
+  .bp5-button {
+    user-select: none;
   }
 }

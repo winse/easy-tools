@@ -1,0 +1,26 @@
+.application {
+    .tool-box {
+        .tool {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+        }
+
+    }
+
+    .hidden {
+        // display: none;
+        // 保持位置
+        visibility: hidden;
+    }
+
+    .pager {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 50vh;
+        display: flex;
+        justify-content: space-between;
+    }
+
+}

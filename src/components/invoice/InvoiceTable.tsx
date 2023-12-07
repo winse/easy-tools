@@ -15,16 +15,31 @@ export function InvoiceTable({ className }: IInvoiceTableProps) {
   const items = useAppSelector((state) => state.invoice.items);
   const selectedItems = useAppSelector((state) => state.invoice.selectedItems);
 
+  const sortBy = useAppSelector((state) => state.invoice.sortBy);
+  const sortOrder = useAppSelector((state) => state.invoice.sortOrder);
+
   return (
     <div className={classNames(`${ns}-table`, className)}>
       <div className={`${ns}-table-head ${ns}-table-row`}>
-        <div className="table-cols-1">
+        <div className="table-cols-1" onClick={() => {
+          if (sortBy === "TYPE") {
+            dispatch(actions.sortOrder(sortOrder === "DESC" ? "ASC" : "DESC"));
+          } else {
+            dispatch(actions.sortBy("TYPE"));
+          }
+        }}>
           <span>类型</span>
-          <Icon icon="caret-down" size={12} />
+          <Icon icon={sortBy === "TYPE" ? sortOrder === "DESC" ? "caret-down" : "caret-up" : "blank"} size={12} />
         </div>
-        <div className="table-cols-2">
+        <div className="table-cols-2" onClick={() => {
+          if (sortBy === "MODIFIED") {
+            dispatch(actions.sortOrder(sortOrder === "DESC" ? "ASC" : "DESC"));
+          } else {
+            dispatch(actions.sortBy("MODIFIED"));
+          }
+        }}>
           <span>开票时间</span>
-          <Icon icon="caret-down" size={12} />
+          <Icon icon={sortBy === "MODIFIED" ? sortOrder === "DESC" ? "caret-down" : "caret-up" : "blank"} size={12} />
         </div>
         <div className="table-cols-3">金额</div>
         <div className="table-cols-4">收款方信息</div>
@@ -38,7 +53,7 @@ export function InvoiceTable({ className }: IInvoiceTableProps) {
           items.map((item, index) => (
             <div key={index} className={`${ns}-table-row`}>
               <div className="table-cols-1">
-                <Checkbox label="其他" checked={selectedItems.includes(index)} onChange={(e) => {
+                <Checkbox label={item.type} checked={selectedItems.includes(index)} onChange={(e) => {
                   dispatch(actions.toggleSelect(index))
                 }} />
               </div>

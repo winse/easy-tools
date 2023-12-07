@@ -35,23 +35,27 @@ async function parseFile(file: File): Promise<InvoiceItem> {
     const page = await pdfDoc.getPage(pageNum);
     const textContent = await page.getTextContent();
 
+    console.log(textContent.items);
+    // 排序
     const textItems = textContent.items
       .map(item => item as TextItem)
       .filter(item => item.str.trim() !== "")
       .sort((t1, t2) => {
         let delta;
         delta = -(t1.transform[5] - t2.transform[5]); // 坐标原点在左下角
-        if (Math.abs(delta) < 5) { // 接受差距误差
+        if (Math.abs(delta) < 5) { // 上下接受差距误差， 神奇数字 这个最合适
           delta = t1.transform[4] - t2.transform[4];
         }
         return delta;
       });
 
+    // console.log(textItems);
+    // 同一行
     let y0 = -1;
     for (let text of textItems) {
       let [a, b, c, d, x, y] = text.transform;
       y = Math.round(y);
-      if (Math.abs(y0 - y) > 5) {
+      if (Math.abs(y0 - y) > 9) {
         y0 = y;
       }
 
@@ -69,30 +73,74 @@ async function parseFile(file: File): Promise<InvoiceItem> {
   console.log(sortedLines);
 
   let time,
+    type = "其他",
     amount = 0,
     payer: string = "",
     receivingCompany: string = "";
   for (let words of sortedLines) {
-    let line = words.join("");
+    let line = words.join("").replaceAll(" ", "");
+
+    if (line.startsWith("*")) {
+      let typeEndIndex = line.indexOf("*", 1);
+      if (typeEndIndex > 0) {
+        type = line.substring(1, typeEndIndex);
+      }
+    }
+
     if (/价税合计[(（]大写[)）]/.test(line) && /[(（]小写[)）]/.test(line)) {
       amount = Number(words.slice(-1).join("").replace(/[^0-9.]/ig, "")); // ¥10.85
     }
+
     if (/开票日期[:：]/.test(line)) {
-      time = words.slice(-6).join(""); // 2023年11月13日
+      let index = line.indexOf("开票日期");
+      let targetIndex = index + 5;
+      time = line.substring(targetIndex, targetIndex + 11); // 2023年11月13日
     }
+
     if (/名称[:：]/.test(line)) {
-      if (payer) {
-        receivingCompany = words[2];
-      } else {
-        payer = words[2];
+      let currentPosition = 0;
+      let i = 0;
+
+      // 处理两个名称都在一行
+      outer: for (; i < words.length; i++) {
+        let index = line.indexOf("名称", currentPosition);
+        if (index === -1) {
+          break;
+        }
+
+        let targetIndex = index + 3;
+
+        let targetWord: string = "";
+        for (; i < words.length; i++) {
+          let word = words[i];
+          let maybeStartPos = targetIndex - currentPosition;
+
+          currentPosition += word.length;
+
+          if (word.includes("名称") && word.indexOf("名称") !== 0) { // 处理  店铺名称:  的情况，如果是发票主体 名称 两个字是单独并且打头的！
+            continue outer;
+          }
+
+          if (currentPosition > targetIndex) {
+            targetWord = word.substring(maybeStartPos); // 处理  称：xxx公司  主体被识别到一起的情况
+            break;
+          }
+        }
+
+        if (payer) {
+          receivingCompany = targetWord;
+        } else {
+          payer = targetWord;
+        }
       }
     }
+
   }
 
-  console.log(file, time, amount, payer, receivingCompany);
+  // console.log(file, time, amount, payer, receivingCompany);
   return {
     file,
-    type: "",
+    type,
     time: moment(time, 'YYYY年MM月DD日'),
     amount,
     payer,

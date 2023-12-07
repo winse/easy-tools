@@ -49,13 +49,14 @@ export function InvoiceTool() {
               onClick={(e) => e.stopPropagation()}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
                 dispatch(newFilesData(Array.from(e.target.files!)));
+                e.target.value = '';
               }}
             />
             <Button icon="plus" text="添加发票" onClick={() => inputRef.current?.click()}/>
 
             <Expander />
 
-            <Button text="打印发票" onClick={async () => {
+            <Button text="打印发票" title="打印表格中所有的发票" onClick={async () => {
               const pdfBytes = await exportInvoice(items);
               FileSaver.saveAs(
                 new Blob([pdfBytes], { type: "application/octet-stream" }),

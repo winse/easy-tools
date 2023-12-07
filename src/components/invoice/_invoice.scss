@@ -1,0 +1,21 @@
+@import "../../common/variables";
+
+.#{$ns}-table {
+
+    &-row .table-cols-5.memo {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        grid-gap: 1px;
+        max-width: 270px;
+        align-items: baseline;
+
+        >div {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+        }
+    }
+
+}

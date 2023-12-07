@@ -14,6 +14,7 @@
     "@types/react-dom": "^18.2.7",
     "classnames": "^2.3.2",
     "file-saver": "^2.0.5",
+    "moment": "^2.29.4",
     "pdf-lib": "^1.17.1",
     "pdf2json": "^3.0.5",
     "pdfjs-dist": "^4.0.269",
@@ -22,6 +23,7 @@
     "react-redux": "^8.1.2",
     "react-scripts": "5.0.1",
     "sass": "^1.66.1",
+    "shortid": "^2.2.16",
     "typescript": "^4.9.5",
     "uuid": "^9.0.1",
     "web-vitals": "^2.1.4"
@@ -51,7 +53,9 @@
     ]
   },
   "devDependencies": {
+    "@babel/plugin-proposal-private-property-in-object": "^7.21.11",
     "@types/file-saver": "^2.0.5",
+    "@types/shortid": "^0.0.32",
     "@types/uuid": "^9.0.7"
   }
 }

@@ -8,6 +8,7 @@
 
   &-row {
     display: flex;
+    align-items: center;
     gap: 20px;
 
     font-size: 0.8em;
@@ -40,6 +41,11 @@
 
   .table-cols-5 {
     flex-grow: 1;
+  }
+
+  &-row .table-cols-5 {
+    // width: 250px;
+    word-break: break-all;
   }
 
   &-head {

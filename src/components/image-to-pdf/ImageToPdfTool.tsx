@@ -32,6 +32,7 @@ import logo from "./image2pdf.svg";
 
 import "../_app.scss";
 import "./_image-to-pdf.scss";
+import shortid from "shortid";
 
 export function ImageToPdfTool() {
   const dispatch = useAppDispatch();
@@ -215,7 +216,7 @@ export function ImageToPdfTool() {
                 const pdfBytes = await createPdf(files, pageSize, orientation);
                 FileSaver.saveAs(
                   new Blob([pdfBytes], { type: "application/octet-stream" }),
-                  `i2p-${uuidv4()}.pdf`
+                  `i2p-${shortid.generate()}.pdf`
                 );
               }}
             />

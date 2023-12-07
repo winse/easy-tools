@@ -13,6 +13,7 @@ FocusStyleManager.onlyShowFocusOnTabs();
 
 export default function App() {
     const tools = useMemo(() => [<InvoiceTool />, <ImageToPdfTool />], []);
+    
     const [current, setCurrent] = useState<number>(0);
 
     return (

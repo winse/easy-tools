@@ -1,24 +1,26 @@
 import React from 'react';
 
-import { Button, ButtonGroup, Expander, Section, SectionCard } from "@blueprintjs/core";
-
-import { v4 as uuidv4 } from 'uuid';
-import { useAppDispatch, useAppSelector } from '../../app/hooks';
-import { ns } from "../../common/variables";
-import { InvoiceTable } from "./InvoiceTable";
-
-import "../_app.scss";
+import { Button, ButtonGroup, Expander, Section, SectionCard, Spinner, SpinnerSize } from "@blueprintjs/core";
 
 import FileSaver from 'file-saver';
+import shortid from 'shortid';
+
+import { useAppDispatch, useAppSelector } from '../../app/hooks';
+import { ns } from "../../common/variables";
 import { newFilesData } from '../../features/invoice/fetchData';
 import logo from "../../logo.svg";
+import { InvoiceTable } from "./InvoiceTable";
 import { exportInvoice } from './savePdf';
+
+import "../_app.scss";
+import "./_invoice.scss";
 
 export function InvoiceTool() {  
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   const dispatch = useAppDispatch();
   const items = useAppSelector((state) => state.invoice.items);
+  const pending = useAppSelector((state) => state.invoice.pending);
 
   return (
     <div className={ns}>
@@ -57,12 +59,25 @@ export function InvoiceTool() {
               const pdfBytes = await exportInvoice(items);
               FileSaver.saveAs(
                 new Blob([pdfBytes], { type: "application/octet-stream" }),
-                `invoice-${uuidv4()}.pdf`
+                `invoice-${shortid.generate()}.pdf`
               );
             }} />
             <Button text="导出发票" intent="primary" />
           </div>
         </SectionCard>
+
+        {pending && <Spinner
+          intent="primary"
+          size={SpinnerSize.LARGE}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(128,128,128,0.2)"
+          }}
+        />}
       </Section>
     </div>
   );

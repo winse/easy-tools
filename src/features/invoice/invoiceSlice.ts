@@ -7,7 +7,7 @@ export type SortOrder = "ASC" | "DESC";
 export interface InvoiceItem {
   file: File;
   type: string;
-  time: Date;
+  time: moment.Moment;
   amount: number;
   receivingCompany?: string;
   payer?: string;
@@ -15,13 +15,17 @@ export interface InvoiceItem {
 
 export interface InvoiceState {
   items: Array<InvoiceItem>;
+  selectedItems: number[];
   sortBy?: SortBy;
   sortOrder?: SortOrder;
+  pending: boolean;
 }
 
 const initialState: InvoiceState = {
   items: [],
+  selectedItems: [],
   sortOrder: "ASC",
+  pending: false,
 };
 
 export const invoiceSlice = createSlice({
@@ -32,10 +36,40 @@ export const invoiceSlice = createSlice({
     clear: (state) => {
       state.items = [];
     },
-    deleteFile: (state, action: PayloadAction<number>) => {
-      const files = [...state.items];
-      files.splice(action.payload, 1);
+    deleteFile: (state, action: PayloadAction<number[]>) => {
+      const files = [];
+      const selectedItems = [];
+      for (let i = 0; i < state.items.length; i++) {
+        if (!action.payload.includes(i)) {
+          files.push(state.items[i]);
+          
+          if (state.selectedItems.includes(i)) {
+            selectedItems.push(i);
+          }
+        }
+      }
+      state.selectedItems = selectedItems;
       state.items = files;
+    },
+    toggleSelectAll: (state) => {
+      const total = state.items.length;
+      const ids: number[] = [];
+      if (state.selectedItems.length !== total) {
+        for (let i = 0; i < total; i++) {
+          ids.push(i);
+        }
+      }
+      state.selectedItems = ids;
+    },
+    toggleSelect: (state, action: PayloadAction<number>) => {
+      const ids = new Set(state.selectedItems);
+      const id = action.payload;
+      if (ids.has(id)) {
+        ids.delete(id);
+      } else {
+        ids.add(id);
+      }
+      state.selectedItems = Array.from(ids.values());
     },
     sortBy: (state, action: PayloadAction<SortBy>) => {
       const sortBy = action.payload;
@@ -100,10 +134,11 @@ export const invoiceSlice = createSlice({
       const items = action.payload;
       // state.items = items;
       state.items = [...state.items, ...items];
+      state.pending = false;
     });
 
     builder.addCase(newFilesData.pending, (state, action: any) => {
-      // state.items = [];
+      state.pending = true;
     });
   },
 });

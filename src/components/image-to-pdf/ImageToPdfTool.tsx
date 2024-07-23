@@ -134,29 +134,29 @@ export function ImageToPdfTool() {
                       }
                     />
                   </ButtonGroup>
+                  <Divider />
+                  <ButtonGroup>
+                    <Button
+                      text="横向"
+                      className={classNames({
+                        checked: orientation === "横向",
+                      })}
+                      onClick={() =>
+                        dispatch(actions.changeOrientation("横向"))
+                      }
+                    />
+                    <Button
+                      text="纵向"
+                      className={classNames({
+                        checked: orientation === "纵向",
+                      })}
+                      onClick={() =>
+                        dispatch(actions.changeOrientation("纵向"))
+                      }
+                    />
+                  </ButtonGroup>
                   {pageSize !== "原图尺寸" && (
                     <>
-                      <Divider />
-                      <ButtonGroup>
-                        <Button
-                          text="横向"
-                          className={classNames({
-                            checked: orientation === "横向",
-                          })}
-                          onClick={() =>
-                            dispatch(actions.changeOrientation("横向"))
-                          }
-                        />
-                        <Button
-                          text="纵向"
-                          className={classNames({
-                            checked: orientation === "纵向",
-                          })}
-                          onClick={() =>
-                            dispatch(actions.changeOrientation("纵向"))
-                          }
-                        />
-                      </ButtonGroup>
                       <Divider />
                       <ButtonGroup>
                         <Button

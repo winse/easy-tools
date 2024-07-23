@@ -5,7 +5,7 @@ import { PDFDocumentLoadingTask } from "pdfjs-dist";
 
 import { PDFDocument } from "pdf-lib";
 import { AppDispatch } from "../../app/store";
-import { InvoiceItem } from "./invoiceSlice";
+import { InvoiceItem, InvoiceStatus } from "./invoiceSlice";
 import { TextItem } from "pdfjs-dist/types/src/display/api";
 import moment from "moment";
 
@@ -72,9 +72,10 @@ async function parseFile(file: File): Promise<InvoiceItem> {
   }
   console.log(sortedLines);
 
+  let invoiceId: string = undefined;
   let time,
     type = "其他",
-    amount = 0,
+    amount: number = NaN,
     payer: string = "",
     receivingCompany: string = "";
   for (let words of sortedLines) {
@@ -95,6 +96,28 @@ async function parseFile(file: File): Promise<InvoiceItem> {
       let index = line.indexOf("开票日期");
       let targetIndex = index + 5;
       time = line.substring(targetIndex, targetIndex + 11); // 2023年11月13日
+    }
+    if (/发票号码[:：]/.test(line)) {
+      let index = line.indexOf("发票号码");
+      let targetIndex = index + 5;
+      invoiceId = line.substring(targetIndex); // 直接到结尾就行 
+
+      let i = 0;
+      for (; i < words.length; i++) {
+        if (index === -1) {
+          break;
+        }
+
+        let word = words[i];
+        // if (word.includes("发票号码")) {
+        //   break;
+        // }
+        if (invoiceId.startsWith(word)) {
+          break;
+        }
+      }
+      let idLen = words[i]?.length; // 59571249
+      invoiceId = invoiceId.substring(0, idLen);
     }
 
     if (/名称[:：]/.test(line)) {
@@ -142,6 +165,7 @@ async function parseFile(file: File): Promise<InvoiceItem> {
     file,
     type,
     time: moment(time, 'YYYY年MM月DD日'),
+    invoiceId,
     amount,
     payer,
     receivingCompany,

@@ -6,8 +6,13 @@ export async function exportInvoice(items: InvoiceItem[]) {
 
     // 遍历选择的每个文件
     let page: PDFPage;
-    for (let i = 0; i < items.length; i++) {
-        let { file } = items[i];
+    for (let i = 0, validPageNum = 0; i < items.length; i++) {
+        let { file, invoiceId } = items[i];
+        if (!invoiceId) {
+            console.warn("no invoiceId", items[i]);
+            continue;
+        }
+
         const fileContents = await file.arrayBuffer();
 
         // 将PDF文件添加到合并的PDF文档中
@@ -19,23 +24,27 @@ export async function exportInvoice(items: InvoiceItem[]) {
 
         const invoiceNumOnePage = 2;
 
-        let j = i % invoiceNumOnePage; // 当前页第几张发票
+        let j = (validPageNum++) % invoiceNumOnePage; // 当前页第几张发票
         if (j === 0) {
             page = mergedPdf.addPage()
         }
 
-        const { width: pageWidth, height: pageHeight } = page!.getSize();
+        const { width: pageWidth, height: pageHeight/** A4的高 */ } = page!.getSize();
+        const invoiceWidth = pageWidth;
+        const invoiceHeight = pageHeight / 2;
 
         const [ep] = await mergedPdf.embedPdf(fileContents)
         // const dims = ep.scale(1 / invoiceNumOnePage)
-        const dims = ep.scale(1)
+        // const dims = ep.scale(Math.min(1, invoiceWidth/ep.width)*0.985) // 缩小一点
+        const scaler = 1 / Math.max(ep.height / invoiceHeight, ep.width / invoiceWidth);
+        const dims = ep.scale(Math.min(1, scaler) * 0.985) // 缩小一点
 
         // Draw the JPG image in the center of the page
         let opts = {
             ...dims,
             // x: (j % invoiceNumOnePage) * (dims.width - 20) - 5,
             // y: page!.getHeight() - Math.floor(j / invoiceNumOnePage) * (dims.height + 5) - dims.height,
-            x: (pageWidth - dims.width) / 2, // 居中
+            x: pageWidth - dims.width - (pageWidth - dims.width) / 2, // 靠右
             y: pageHeight / (j + 1) - dims.height - (pageHeight / invoiceNumOnePage - dims.height) / 2,
         }
         //如果当前高度足

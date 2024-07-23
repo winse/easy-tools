@@ -7,7 +7,18 @@ import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { ns } from "../../common/variables";
 
 import "../_table.scss";
-import { actions } from "../../features/invoice/invoiceSlice";
+import { InvoiceItem, InvoiceStatus, actions } from "../../features/invoice/invoiceSlice";
+
+function invoiceStatusToString(item: InvoiceItem, items: InvoiceItem[]) {
+    if (!item.invoiceId) {
+        return InvoiceStatus.invalid;
+    } else {
+        let sameItems = items.filter((i) => i.invoiceId === item.invoiceId);
+        if (sameItems.length > 1 && item !== sameItems[0]) {
+            return InvoiceStatus.duplicate;
+        }
+    }
+}
 
 export interface IInvoiceTableProps extends Props {}
 export function InvoiceTable({ className }: IInvoiceTableProps) {
@@ -51,18 +62,32 @@ export function InvoiceTable({ className }: IInvoiceTableProps) {
       <div className={`${ns}-table-body`}>
         {
           items.map((item, index) => (
-            <div key={index} className={`${ns}-table-row`}>
+            <div key={index} className={classNames(`${ns}-table-row`, invoiceStatusToString(item, items))}>
               <div className="table-cols-1">
                 <Checkbox label={item.type} checked={selectedItems.includes(index)} onChange={(e) => {
                   dispatch(actions.toggleSelect(index))
                 }} />
               </div>
               <div className="table-cols-2">{item.time.format("YYYY-MM-DD")}</div>
-              <div className="table-cols-3">￥{item.amount}</div>
+              <div className="table-cols-3">{Number.isNaN(item.amount) ? "-" : `￥${item.amount}`}</div>
               <div className="table-cols-4" title={item.receivingCompany}>{item.receivingCompany}</div>
               <div className="table-cols-5 memo">
+                <div>发票号：</div><div title={item.invoiceId}>{item.invoiceId}</div>
                 <div>付款方：</div><div title={item.payer}>{item.payer}</div>
-                <div>文件名：</div><div title={item.file.name}>{item.file.name}</div>
+                <div>文件名：</div>
+                <a href="javascript:;">
+                  <div 
+                    title={item.file.name} 
+                    onClick={async () => {
+                      const pdfUrl = URL.createObjectURL(item.file);
+                      try {
+                        window.open(pdfUrl, "_blank");
+                      } catch(e) {
+                        URL.revokeObjectURL(pdfUrl);
+                      }
+                    }}
+                  >{item.file.name}</div>
+                </a>
               </div>
             </div>
           ))

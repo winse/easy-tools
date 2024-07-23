@@ -25,10 +25,16 @@ function sort_(items: InvoiceItem[], sortBy?: SortBy, sortOrder?: SortOrder) {
   return files;
 }
 
+export enum InvoiceStatus {
+  invalid = "invalid",
+  duplicate = "duplicate",
+}
+
 export interface InvoiceItem {
   file: File;
   type: string;
   time: moment.Moment;
+  invoiceId: string;
   amount: number;
   receivingCompany?: string;
   payer?: string;

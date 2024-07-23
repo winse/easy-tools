@@ -56,14 +56,23 @@ export function InvoiceTool() {
 
             <Expander />
 
-            <Button text="打印发票" title="打印表格中所有的发票" onClick={async () => {
+            <Button text="打印发票" title="以A5大小打印表格中所有的发票" onClick={async () => {
+              const pdfBytes = await exportInvoice(items);
+              const pdfBlob = new Blob([pdfBytes], { type: "application/pdf" });
+              const pdfUrl = URL.createObjectURL(pdfBlob);
+              try {
+                window.open(pdfUrl, "_blank");
+              } catch(e) {
+                URL.revokeObjectURL(pdfUrl);
+              }
+            }} />
+            <Button text="导出发票" intent="primary" onClick={async () => {
               const pdfBytes = await exportInvoice(items);
               FileSaver.saveAs(
                 new Blob([pdfBytes], { type: "application/octet-stream" }),
                 `invoice-${shortid.generate()}.pdf`
               );
             }} />
-            <Button text="导出发票" intent="primary" />
           </div>
         </SectionCard>
 

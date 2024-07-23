@@ -8,6 +8,7 @@ import { ns } from "../../common/variables";
 
 import "../_table.scss";
 import { InvoiceItem, InvoiceStatus, actions } from "../../features/invoice/invoiceSlice";
+import { Marker } from "./Marker";
 
 function invoiceStatusToString(item: InvoiceItem, items: InvoiceItem[]) {
     if (!item.invoiceId) {
@@ -28,6 +29,13 @@ export function InvoiceTable({ className }: IInvoiceTableProps) {
 
   const sortBy = useAppSelector((state) => state.invoice.sortBy);
   const sortOrder = useAppSelector((state) => state.invoice.sortOrder);
+
+  const statuses: Map<InvoiceItem, InvoiceStatus> = useAppSelector((state) =>
+      state.invoice.items.reduce((value, item) => {
+          value.set(item, invoiceStatusToString(item, items));
+          return value;
+      }, new Map<InvoiceItem, InvoiceStatus>())
+  );
 
   return (
     <div className={classNames(`${ns}-table`, className)}>
@@ -52,17 +60,50 @@ export function InvoiceTable({ className }: IInvoiceTableProps) {
           <span>开票时间</span>
           <Icon icon={sortBy === "MODIFIED" ? sortOrder === "DESC" ? "caret-down" : "caret-up" : "blank"} size={12} />
         </div>
-        <div className="table-cols-3">金额</div>
+        <div className="table-cols-3"  onClick={() => {
+          if (sortBy === "AMOUNT") {
+            dispatch(actions.sortOrder(sortOrder === "DESC" ? "ASC" : "DESC"));
+          } else {
+            dispatch(actions.sortBy("AMOUNT"));
+          }
+        }}>
+          <span>金额</span>
+          <Icon icon={sortBy === "AMOUNT" ? sortOrder === "DESC" ? "caret-down" : "caret-up" : "blank"} size={12} />
+        </div>
         <div className="table-cols-4">收款方信息</div>
         <div className="table-cols-5">其他信息</div>
-        <div>
-          <Button minimal icon={<Icon icon="refresh" size={12} />} text="刷新列表" />
+        <div className="toolbar">
+          <Marker 
+            className="invalid" 
+            title="非法" 
+            value={Array.from(statuses.values()).filter(status => status===InvoiceStatus.invalid).length}
+            onClick={() => {
+              let ids = items
+                  .map((item, index) => {
+                    if (statuses.get(item) === InvoiceStatus.invalid) {
+                      return index;
+                    }
+                  })
+                  .filter((i) => i !== undefined);
+              dispatch(actions.selects(ids))
+            }}
+          ></Marker>
+          <Marker 
+            className="duplicate" 
+            title="重复" 
+            value={Array.from(statuses.values()).filter(status => status===InvoiceStatus.duplicate).length}
+            onClick={() => {
+              let ids = items.map((item, index) => statuses.get(item)===InvoiceStatus.duplicate && index).filter(i => i);
+              dispatch(actions.selects(ids))
+            }}
+          ></Marker>
+          <Button minimal icon={<Icon icon="refresh" size={12} />} text="清空" onClick={() => {dispatch(actions.clear())}}/>
         </div>
       </div>
       <div className={`${ns}-table-body`}>
         {
           items.map((item, index) => (
-            <div key={index} className={classNames(`${ns}-table-row`, invoiceStatusToString(item, items))}>
+            <div key={index} className={classNames(`${ns}-table-row`, statuses.get(item))}>
               <div className="table-cols-1">
                 <Checkbox label={item.type} checked={selectedItems.includes(index)} onChange={(e) => {
                   dispatch(actions.toggleSelect(index))
@@ -111,7 +152,7 @@ export function InvoiceTable({ className }: IInvoiceTableProps) {
           <div className="table-cols-5">
             <span>已选择 {selectedItems.length} / {items.length} 张</span>
             <span title={items.map(item => item.amount).reduce((t, v) => (t ? t + "+" : "") + v, "")}>
-              合计：￥{items.map(item => item.amount).reduce((t, v) => t + v, 0).toFixed(2)}
+              合计：￥{items.map(item => item.amount).filter(a => a).reduce((t, v) => t + v, 0).toFixed(2)}
             </span>
           </div>
         </div>

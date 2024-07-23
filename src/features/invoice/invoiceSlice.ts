@@ -1,7 +1,7 @@
 import { createSlice, isAnyOf, PayloadAction } from "@reduxjs/toolkit";
 import { newFilesData } from "./fetchData";
 
-export type SortBy = "MODIFIED" | "TYPE";
+export type SortBy = "MODIFIED" | "TYPE" | "AMOUNT";
 export type SortOrder = "ASC" | "DESC";
 
 function sort_(items: InvoiceItem[], sortBy?: SortBy, sortOrder?: SortOrder) {
@@ -14,6 +14,8 @@ function sort_(items: InvoiceItem[], sortBy?: SortBy, sortOrder?: SortOrder) {
       }
       case "TYPE":
         return a.type.localeCompare(b.type);
+      case "AMOUNT":
+        return Math.sign(a.amount - b.amount);
       default: 
         return 0;
     }
@@ -87,6 +89,10 @@ export const invoiceSlice = createSlice({
         }
       }
       state.selectedItems = ids;
+    },
+    selects: (state, action: PayloadAction<number[]>) => {
+      const ids = action.payload;
+      state.selectedItems = Array.from(ids.values());
     },
     toggleSelect: (state, action: PayloadAction<number>) => {
       const ids = new Set(state.selectedItems);

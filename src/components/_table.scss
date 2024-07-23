@@ -84,6 +84,31 @@
       margin-right: 10px;
     }
 
+    .toolbar {
+      display: flex;
+      gap: 3px;
+      align-items: center;
+    }
+
+    .marker {
+      padding: 3px 6px;
+      min-height: 20px;
+      min-width: 20px;
+      margin-right: 3px;
+
+      &.invalid {
+        background-color: rgba(255, 0, 0, 0.4);
+      }
+
+      &.duplicate {
+        background-color: rgba(128, 128, 128, 0.4);
+      }
+      
+      &.hidden {
+        display: none;
+      }
+    }
+
   }
 
   &-body {

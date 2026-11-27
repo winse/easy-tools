@@ -1,30 +1,26 @@
-## windows
+# Easy Tools
 
-node 16
+浏览器端的便捷工具集合，包含图片转 PDF、发票整理与打印等功能。
 
+线上地址：https://winse.github.io/easy-tools/
+
+## 本地开发
+
+需要 Node.js 20（本地 Node 16/18 也可运行）。
+
+```bash
+yarn install
+yarn start
 ```
-winse@DESKTOP-BR4MG38:easy-tools$ nvm use 16
-Now using node v16.20.2 (npm v8.19.4)
 
-winse@DESKTOP-BR4MG38:easy-tools$ yarn start
+## 构建
 
+```bash
+yarn build
 ```
 
-## mac
+构建产物输出到 `build/`，资源路径前缀为 `/easy-tools/`，用于 GitHub Pages。
 
-node 18
+## 发布
 
-## DONE
-
-* 链接原始文件，能打开查看
-* 添加发票号，去重！！！
-* 重复告警（标灰）
-* 增加文件时间
-* 处理非一般发票长度的
-* 增加按金额排序
-* 打印高铁票
-
-## TODO
-
-* 识别合并的发票（一个pdf包含多张发票的）
-* 带很长详情的多页一个发票
+推送到 `main` 分支后，GitHub Actions (`.github/workflows/deploy.yml`) 会自动构建并发布到 GitHub Pages。仓库的 Pages 源需设置为 **GitHub Actions**。

@@ -3,100 +3,130 @@ import React from "react";
 import {
   Button,
   ButtonGroup,
-  Checkbox,
   Dialog,
   DialogBody,
   DialogFooter,
   Divider,
   Expander,
-  FileInput,
   Icon,
-  InputGroup,
   Popover,
-  Props,
   Section,
   SectionCard,
 } from "@blueprintjs/core";
 import FileSaver from "file-saver";
 
 import classNames from "classnames";
-import { v4 as uuidv4 } from 'uuid';
+import shortid from "shortid";
 
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { ns } from "../../common/variables";
-import { actions } from "../../features/image-to-pdf/imageToPdfSlice";
-import { ImageToPdfTable } from "./ImageToPdfTable";
-import { createPdf } from "./createPdf";
+import {
+  actions,
+  ImageFile,
+  Margin,
+} from "../../features/image-to-pdf/imageToPdfSlice";
+import {
+  ImageToPdfTable,
+  toImageFiles,
+} from "./ImageToPdfTable";
+import { createPdf, fileNameFor } from "./createPdf";
+import { showError, showSuccess } from "../../App";
 
 import logo from "./image2pdf.svg";
 
 import "../_app.scss";
 import "./_image-to-pdf.scss";
-import shortid from "shortid";
 
 export function ImageToPdfTool() {
   const dispatch = useAppDispatch();
-
   const files = useAppSelector((state) => state.imageToPdf.files);
   const outputType = useAppSelector((state) => state.imageToPdf.outputType);
-
-  const { pageSize, orientation, margin, watermark } = useAppSelector(
-    (state) => state.imageToPdf.pageSetting
-  );
+  const {
+    pageSize,
+    orientation,
+    margin,
+  } = useAppSelector((state) => state.imageToPdf.pageSetting);
 
   const [isPageSettingOpen, setPageSettingOpen] = React.useState(false);
+  const [preview, setPreview] = React.useState<ImageFile | null>(null);
+  const [previewUrl, setPreviewUrl] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
 
   const isAllType = outputType === "ALL";
   const isSingleType = outputType === "SINGLE";
 
+  React.useEffect(() => {
+    if (!preview) {
+      setPreviewUrl("");
+      return;
+    }
+    const url = URL.createObjectURL(preview.file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [preview]);
+
+  const addFiles = (newFiles: File[]) => {
+    dispatch(actions.append(toImageFiles(newFiles)));
+  };
+
+  const exportPdf = async (openPreview: boolean) => {
+    setBusy(true);
+    try {
+      if (openPreview) {
+        const bytes = await createPdf(files, pageSize, orientation, margin);
+        const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+        window.open(url, "_blank");
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        return;
+      }
+
+      if (outputType === "SINGLE") {
+        for (let index = 0; index < files.length; index++) {
+          const single = await createPdf([files[index]], pageSize, orientation, margin);
+          FileSaver.saveAs(
+            new Blob([single], { type: "application/pdf" }),
+            fileNameFor(files[index], index)
+          );
+        }
+        showSuccess(`已导出 ${files.length} 个 PDF`);
+      } else {
+        const bytes = await createPdf(files, pageSize, orientation, margin);
+        FileSaver.saveAs(
+          new Blob([bytes], { type: "application/pdf" }),
+          `i2p-${shortid.generate()}.pdf`
+        );
+        showSuccess("PDF 已导出");
+      }
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "导出失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className={ns}>
       <Section
-        icon={
-          <img
-            src={logo}
-            style={{ width: "48px" }}
-            className={`${ns}-logo`}
-            alt="logo"
-          />
-        }
-        title="图片转PDF"
-        rightElement={
-          <ButtonGroup minimal>
-            <Button small icon="menu" />
-            <Button small icon="minus" />
-            <Button small icon="cross" intent="danger" />
-          </ButtonGroup>
-        }
+        icon={<img src={logo} style={{ width: "48px" }} className={`${ns}-logo`} alt="logo" />}
+        title="图片转 PDF"
         elevation={1}
       >
         <SectionCard padded={false} className={`${ns}-content`}>
-          <ImageToPdfTable />
+          <ImageToPdfTable onFilesAdded={addFiles} onPreview={setPreview} />
 
           <div className={`${ns}-actions`}>
             <Button
               text="合并输出"
-              rightIcon={
-                isAllType && (
-                  <span className="radio">
-                    <Icon icon="tick" size={12} />
-                  </span>
-                )
-              }
+              rightIcon={isAllType ? <span className="radio"><Icon icon="tick" size={12} /></span> : undefined}
               className={isAllType ? "option-checked" : ""}
+              active={isAllType}
               onClick={() => dispatch(actions.changeOutputType("ALL"))}
             />
-            
             <Button
               text="逐个输出"
-              rightIcon={
-                isSingleType && (
-                  <span className="radio">
-                    <Icon icon="tick" size={12} />
-                  </span>
-                )
-              }
+              rightIcon={isSingleType ? <span className="radio"><Icon icon="tick" size={12} /></span> : undefined}
               className={isSingleType ? "option-checked" : ""}
+              active={isSingleType}
               onClick={() => dispatch(actions.changeOutputType("SINGLE"))}
             />
 
@@ -105,17 +135,10 @@ export function ImageToPdfTool() {
               canEscapeKeyClose
               usePortal
               enforceFocus={false}
-              matchTargetWidth // 修改属性后，如果button长度改了会导致循环. 通过设置按钮的长度限制住
-              modifiers={{
-                arrow: { enabled: false },
-                flip: { enabled: true },
-              }}
-              onOpening={() => {
-                setPageSettingOpen(true);
-              }}
-              onClosing={() => {
-                setPageSettingOpen(false);
-              }}
+              matchTargetWidth
+              modifiers={{ arrow: { enabled: false }, flip: { enabled: true } }}
+              onOpening={() => setPageSettingOpen(true)}
+              onClosing={() => setPageSettingOpen(false)}
               content={
                 <div className="page-setting">
                   <ButtonGroup>
@@ -126,33 +149,8 @@ export function ImageToPdfTool() {
                     />
                     <Button
                       text="原图尺寸"
-                      className={classNames({
-                        checked: pageSize === "原图尺寸",
-                      })}
-                      onClick={() =>
-                        dispatch(actions.changePageSize("原图尺寸"))
-                      }
-                    />
-                  </ButtonGroup>
-                  <Divider />
-                  <ButtonGroup>
-                    <Button
-                      text="横向"
-                      className={classNames({
-                        checked: orientation === "横向",
-                      })}
-                      onClick={() =>
-                        dispatch(actions.changeOrientation("横向"))
-                      }
-                    />
-                    <Button
-                      text="纵向"
-                      className={classNames({
-                        checked: orientation === "纵向",
-                      })}
-                      onClick={() =>
-                        dispatch(actions.changeOrientation("纵向"))
-                      }
+                      className={classNames({ checked: pageSize === "原图尺寸" })}
+                      onClick={() => dispatch(actions.changePageSize("原图尺寸"))}
                     />
                   </ButtonGroup>
                   {pageSize !== "原图尺寸" && (
@@ -160,70 +158,96 @@ export function ImageToPdfTool() {
                       <Divider />
                       <ButtonGroup>
                         <Button
-                          text="宽边距"
-                          className={classNames({
-                            checked: margin === "宽边距",
-                          })}
-                          onClick={() =>
-                            dispatch(actions.changeMargin("宽边距"))
-                          }
+                          text="横向"
+                          className={classNames({ checked: orientation === "横向" })}
+                          onClick={() => dispatch(actions.changeOrientation("横向"))}
                         />
                         <Button
-                          text="窄边距"
-                          className={classNames({
-                            checked: margin === "窄边距",
-                          })}
-                          onClick={() =>
-                            dispatch(actions.changeMargin("窄边距"))
-                          }
+                          text="纵向"
+                          className={classNames({ checked: orientation === "纵向" })}
+                          onClick={() => dispatch(actions.changeOrientation("纵向"))}
                         />
                       </ButtonGroup>
                     </>
                   )}
                   <Divider />
                   <ButtonGroup>
-                    <Button
-                      text="无水印"
-                      className={classNames({
-                        checked: watermark === "无水印",
-                      })}
-                      onClick={() =>
-                        dispatch(actions.changeWatermark("无水印"))
-                      }
-                    />
+                    {(["无边距", "窄边距", "宽边距"] as Margin[]).map((value) => (
+                      <Button
+                        key={value}
+                        text={value}
+                        className={classNames({ checked: margin === value })}
+                        onClick={() => dispatch(actions.changeMargin(value))}
+                      />
+                    ))}
+                  </ButtonGroup>
+                  <Divider />
+                  <ButtonGroup>
+                    <Button text="无水印" className="checked" disabled />
                   </ButtonGroup>
                 </div>
               }
             >
               <Button
                 className="page-setting-button"
-                text={
-                  pageSize !== "原图尺寸"
-                    ? `${pageSize}，${orientation}，${margin}，${watermark}`
-                    : `${pageSize}，${watermark}`
-                }
+                text={`${pageSize}，${pageSize === "原图尺寸" ? "" : `${orientation}，`}${margin}`}
                 rightIcon={isPageSettingOpen ? "chevron-up" : "chevron-down"}
               />
             </Popover>
-            
+
             <Expander />
-            
+
             <Button
-              text="输出PDF"
+              icon="eye-open"
+              text="预览"
+              disabled={!files.length || busy}
+              onClick={() => void exportPdf(true)}
+            />
+            <Button
+              text="输出 PDF"
               intent="primary"
-              onClick={async() => {
-                // 导出pdf保存
-                const pdfBytes = await createPdf(files, pageSize, orientation);
-                FileSaver.saveAs(
-                  new Blob([pdfBytes], { type: "application/octet-stream" }),
-                  `i2p-${shortid.generate()}.pdf`
-                );
-              }}
+              icon="export"
+              disabled={!files.length || busy}
+              onClick={() => void exportPdf(false)}
             />
           </div>
         </SectionCard>
       </Section>
 
+      <Dialog
+        isOpen={!!preview}
+        onClose={() => setPreview(null)}
+        title={preview?.file.name || "图片预览"}
+        icon="eye-open"
+        canOutsideClickClose
+      >
+        <DialogBody className="image-preview-dialog">
+          {previewUrl && (
+            <img
+              src={previewUrl}
+              alt={preview?.file.name}
+              style={{ transform: `rotate(${preview?.rotation || 0}deg)` }}
+            />
+          )}
+        </DialogBody>
+        <DialogFooter
+          actions={
+            <>
+              <Button
+                icon="image-rotate-right"
+                text="旋转"
+                onClick={() => {
+                  if (preview) {
+                    dispatch(actions.rotate(preview.id));
+                    setPreview({ ...preview, rotation: (preview.rotation + 90) % 360 });
+                  }
+                }}
+              />
+              <Button intent="primary" text="关闭" onClick={() => setPreview(null)} />
+            </>
+          }
+        />
+      </Dialog>
     </div>
   );
 }

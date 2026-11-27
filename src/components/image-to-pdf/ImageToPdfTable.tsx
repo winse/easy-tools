@@ -1,42 +1,57 @@
 import React from "react";
 
-import { Button, Divider, Icon, Menu, MenuDivider, MenuItem, Popover, Props } from "@blueprintjs/core";
+import {
+  Button,
+  Divider,
+  Icon,
+  Menu,
+  MenuDivider,
+  MenuItem,
+  Popover,
+  Props,
+} from "@blueprintjs/core";
 
 import classNames from "classnames";
+import { v4 as uuidv4 } from "uuid";
 
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { ns } from "../../common/variables";
-import { actions } from "../../features/image-to-pdf/imageToPdfSlice";
+import { actions, ImageFile } from "../../features/image-to-pdf/imageToPdfSlice";
 
 import "../_table.scss";
 import "./_image-table.scss";
 
 export interface IImageCellProps extends Props {
   index: number;
-  file: File;
-
+  item: ImageFile;
+  preview?: (item: ImageFile) => void;
   deleteImage?: () => void;
-  reorder?(oldIndex: number, newIndex: number): void;
+  rotateImage?: () => void;
+  reorder?: (oldIndex: number, newIndex: number) => void;
 }
-export function ImageCell({ index, file, deleteImage, reorder }: IImageCellProps) {
-  const imgRef = React.useRef<HTMLImageElement | null>(null);
+
+export function ImageCell({
+  index,
+  item,
+  preview,
+  deleteImage,
+  rotateImage,
+  reorder,
+}: IImageCellProps) {
+  const imgRef = React.useRef<HTMLImageElement>(null);
+  const [objectUrl, setObjectUrl] = React.useState("");
+  const [dragging, setDragging] = React.useState(false);
+  const [dragover, setDragover] = React.useState<false | "l" | "r">(false);
 
   React.useEffect(() => {
-    const img = imgRef.current;
-    if (img) {
-      const rd = new FileReader();
-      rd.readAsDataURL(file);
-      rd.onloadend = function (e) {
-        // URL.createObjectURL(blob)
-        img.src = this.result as string;
-      };
-    }
-  }, [file, imgRef.current]);
+    const url = URL.createObjectURL(item.file);
+    setObjectUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [item.file]);
 
-  // 用于拽动后隐藏内容
-  const [dragging, setDragging] = React.useState(false);
-  // 用于显示拖拽到的目标位置竖线的显示
-  const [dragover, setDragover] = React.useState<false | "l" | "r">(false);
+  const style: React.CSSProperties = {
+    transform: `rotate(${item.rotation}deg)`,
+  };
 
   return (
     <div
@@ -45,63 +60,67 @@ export function ImageCell({ index, file, deleteImage, reorder }: IImageCellProps
         "image-cell-dragover-before": dragover === "l",
         "image-cell-dragover-after": dragover === "r",
       })}
-      draggable={true}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/order", String(index));
-
-        // 下一跳再改变，这样拖拽的ghost就是原本的内容
-        setTimeout(() => {
-          setDragging(true);
-        });
+      draggable
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/order", String(index));
+        setTimeout(() => setDragging(true), 0);
       }}
-      onDragEnd={(e) => {
-        setDragging(false);
-
-        if (!e.cancelable && e.dataTransfer.dropEffect == "move") {
-
-        }
+      onDragEnd={() => setDragging(false)}
+      onDragOver={(event) => {
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        const bounds = event.currentTarget.getBoundingClientRect();
+        setDragover(event.clientX < bounds.x + bounds.width / 2 ? "l" : "r");
       }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-
-        const card = e.currentTarget as HTMLElement;
-        const bound = card.getBoundingClientRect();
-        setDragover(e.clientX < bound.x + bound.width / 2 ? "l" : "r");
-      }}
-      onDragLeave={() => {
+      onDragLeave={() => setDragover(false)}
+      onDrop={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
         setDragover(false);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-
-        setDragover(false);
-
-        try {
-          const oldIndex = e.dataTransfer.getData("text/order");
-          if (oldIndex) {
-            if (dragover === "l") {
-              reorder?.(Number(oldIndex), index);
-            } else if (dragover === "r") {
-              reorder?.(Number(oldIndex), index + 1);
-            }
-          }
-        } catch (e) {
-          // ignore
+        const oldIndex = event.dataTransfer.getData("text/order");
+        if (oldIndex) {
+          if (dragover === "l") reorder?.(Number(oldIndex), index);
+          else if (dragover === "r") reorder?.(Number(oldIndex), index + 1);
         }
       }}
     >
-      <img ref={imgRef} draggable={false} />
-      <div className="title">{file.name}</div>
-      <Button
-        intent="danger"
-        className={classNames("delete-button", {"dragging-hidden" : dragging})}
-        small
-        icon={<Icon icon="minus" size={9} />}
-        onClick={() => deleteImage?.()}
-      ></Button>
+      <button
+        type="button"
+        className={classNames("image-preview", { "dragging-hidden": dragging })}
+        onClick={() => preview?.(item)}
+        title="点击预览"
+      >
+        <img ref={imgRef} src={objectUrl} alt={item.file.name} draggable={false} style={style} />
+      </button>
+      <div className="title" title={item.file.name}>{item.file.name}</div>
+      <div className="image-cell-actions">
+        <Button
+          minimal
+          small
+          icon="eye-open"
+          title="预览"
+          className={classNames({ "dragging-hidden": dragging })}
+          onClick={() => preview?.(item)}
+        />
+        <Button
+          minimal
+          small
+          icon="image-rotate-right"
+          title="旋转 90°"
+          className={classNames({ "dragging-hidden": dragging })}
+          onClick={() => rotateImage?.()}
+        />
+        <Button
+          intent="danger"
+          minimal
+          className={classNames("delete-button", { "dragging-hidden": dragging })}
+          small
+          icon="minus"
+          title="删除"
+          onClick={() => deleteImage?.()}
+        />
+      </div>
     </div>
   );
 }
@@ -110,35 +129,72 @@ function checkIcon(checked: boolean) {
   return checked ? "tick" : "blank";
 }
 
-export interface IImageToPdfTableProps extends Props {}
-export function ImageToPdfTable({ className }: IImageToPdfTableProps) {
-  const inputRef = React.useRef<HTMLInputElement>(null);
+export interface IImageToPdfTableProps extends Props {
+  onFilesAdded?: (files: File[]) => void;
+  onPreview?: (item: ImageFile) => void;
+}
 
+export function ImageToPdfTable({
+  className,
+  onFilesAdded,
+  onPreview,
+}: IImageToPdfTableProps) {
+  const inputRef = React.useRef<HTMLInputElement>(null);
   const dispatch = useAppDispatch();
   const files = useAppSelector((state) => state.imageToPdf.files);
-
   const sortBy = useAppSelector((state) => state.imageToPdf.sortBy);
   const sortOrder = useAppSelector((state) => state.imageToPdf.sortOrder);
+  const [draggingFile, setDraggingFile] = React.useState(false);
 
   const hasSortBy = !!sortBy;
 
   return (
-    <div className={classNames(`${ns}-table`, className)}>
+    <div
+      className={classNames(`${ns}-table`, "image-to-pdf-table", className, {
+        "file-dragover": draggingFile,
+      })}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) {
+          event.preventDefault();
+          setDraggingFile(true);
+        }
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node)) setDraggingFile(false);
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        setDraggingFile(false);
+        const dropped = Array.from(event.dataTransfer.files).filter((file) =>
+          /image\/(png|jpeg|jpg)/.test(file.type)
+        );
+        if (dropped.length) onFilesAdded?.(dropped);
+      }}
+    >
       <div className={`${ns}-table-body`}>
         <div className="image-list">
-          {files.map((file, index) => (
-            <ImageCell
-              key={index}
-              index={index}
-              file={file}
-              deleteImage={() => {
-                dispatch(actions.deleteFile(index));
-              }}
-              reorder={(oldIndex, newIndex) => {
-                dispatch(actions.reorder({ oldIndex, newIndex }));
-              }}
-            />
-          ))}
+          {files.length === 0 ? (
+            <div className="image-empty">
+              <Icon icon="media" size={28} />
+              <span>添加图片，或将图片拖拽到这里</span>
+              <small>支持 PNG / JPG / JPEG，可拖动卡片调整顺序</small>
+            </div>
+          ) : (
+            files.map((item, index) => (
+              <ImageCell
+                key={item.id}
+                index={index}
+                item={item}
+                preview={onPreview}
+                deleteImage={() => dispatch(actions.deleteFile(item.id))}
+                rotateImage={() => dispatch(actions.rotate(item.id))}
+                reorder={(oldIndex, newIndex) =>
+                  dispatch(actions.reorder({ oldIndex, newIndex }))
+                }
+              />
+            ))
+          )}
         </div>
       </div>
 
@@ -147,87 +203,71 @@ export function ImageToPdfTable({ className }: IImageToPdfTableProps) {
           <Button
             minimal
             icon={<Icon icon="trash" size={12} />}
-            text="删除"
-            onClick={() => {
-              dispatch(actions.clear());
-            }}
+            text="清空"
+            disabled={!files.length}
+            onClick={() => dispatch(actions.clear())}
           />
-
           <Divider />
-
           <Button
             minimal
             icon={<Icon icon="plus" size={12} />}
-            text="添加"
-            onClick={() => {
-              inputRef.current?.click();
-            }}
-          ></Button>
-
+            text="添加图片"
+            onClick={() => inputRef.current?.click()}
+          />
           <Popover
             placement="top"
             canEscapeKeyClose
             usePortal
             enforceFocus={false}
-            modifiers={{
-              arrow: { enabled: false },
-              flip: { enabled: true },
-            }}
+            modifiers={{ arrow: { enabled: false }, flip: { enabled: true } }}
             content={
               <Menu>
                 <MenuItem
                   text="文件名"
                   icon={checkIcon(hasSortBy && sortBy === "NAME")}
-                  onClick={() => {
-                    dispatch(actions.sortBy("NAME"));
-                  }}
-                ></MenuItem>
+                  onClick={() => dispatch(actions.sortBy("NAME"))}
+                />
                 <MenuItem
                   text="修改时间"
                   icon={checkIcon(hasSortBy && sortBy === "MODIFIED")}
-                  onClick={() => {
-                    dispatch(actions.sortBy("MODIFIED"));
-                  }}
-                ></MenuItem>
+                  onClick={() => dispatch(actions.sortBy("MODIFIED"))}
+                />
                 <MenuItem
                   text="类型"
                   icon={checkIcon(hasSortBy && sortBy === "TYPE")}
-                  onClick={() => {
-                    dispatch(actions.sortBy("TYPE"));
-                  }}
-                ></MenuItem>
+                  onClick={() => dispatch(actions.sortBy("TYPE"))}
+                />
                 <MenuItem
                   text="大小"
                   icon={checkIcon(hasSortBy && sortBy === "SIZE")}
-                  onClick={() => {
-                    dispatch(actions.sortBy("SIZE"));
-                  }}
-                ></MenuItem>
+                  onClick={() => dispatch(actions.sortBy("SIZE"))}
+                />
                 <MenuDivider />
                 <MenuItem
                   text="升序"
                   disabled={!hasSortBy}
                   icon={checkIcon(sortOrder === "ASC")}
-                  onClick={() => {
-                    dispatch(actions.sortOrder("ASC"));
-                  }}
-                ></MenuItem>
+                  onClick={() => dispatch(actions.sortOrder("ASC"))}
+                />
                 <MenuItem
                   text="降序"
                   disabled={!hasSortBy}
                   icon={checkIcon(sortOrder === "DESC")}
-                  onClick={() => {
-                    dispatch(actions.sortOrder("DESC"));
-                  }}
-                ></MenuItem>
+                  onClick={() => dispatch(actions.sortOrder("DESC"))}
+                />
               </Menu>
             }
           >
-            <Button intent={hasSortBy ? "primary" : "none"} minimal icon={<Icon icon="sort" size={12} />} text="排序" />
+            <Button
+              intent={hasSortBy ? "primary" : "none"}
+              minimal
+              icon={<Icon icon="sort" size={12} />}
+              text="排序"
+            />
           </Popover>
-          
+
           <div className="table-cols-5">
-            <span>合计：{files?.length}张</span>
+            <span>合计：{files.length} 张</span>
           </div>
         </div>
       </div>
@@ -236,13 +276,19 @@ export function ImageToPdfTable({ className }: IImageToPdfTableProps) {
         ref={inputRef}
         style={{ display: "none" }}
         type="file"
-        accept=".png,.jpg,.jpeg"
+        accept="image/png,image/jpeg"
         multiple
-        onClick={(e) => e.stopPropagation()}
-        onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-          dispatch(actions.append(Array.from(e.target.files!)));
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => {
+          const selected = Array.from(event.currentTarget.files || []);
+          if (selected.length) onFilesAdded?.(selected);
+          event.currentTarget.value = "";
         }}
       />
     </div>
   );
+}
+
+export function toImageFiles(files: File[]): ImageFile[] {
+  return files.map((file) => ({ id: uuidv4(), file, rotation: 0 }));
 }

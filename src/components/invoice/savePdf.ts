@@ -1,112 +1,128 @@
-import { degrees, PDFDocument, PDFPage, PDFPageDrawPageOptions, rgb, RotationTypes } from "pdf-lib";
+import {
+  degrees,
+  PDFDocument,
+  PDFPage,
+  PDFPageDrawPageOptions,
+  rgb,
+} from "pdf-lib";
 import { InvoiceItem } from "../../features/invoice/invoiceSlice";
 
+export type InvoiceLayout = "A4-2" | "A4-4" | "original";
 
-export async function combinePdfs(items: InvoiceItem[]) {
-    // 将PDF文件添加到合并的PDF文档中
-    //   const pdf = await PDFDocument.load(fileContents);
-    //   const copiedPages = await mergedPdf.copyPages( pdf, pdf.getPageIndices() ); // range(2, 3));
-    //   copiedPages.forEach((page) => {
-    //     mergedPdf.addPage(page);
-    //   });
+const LAYOUT_ROWS: Record<InvoiceLayout, number> = {
+  "A4-2": 2,
+  "A4-4": 2,
+  original: 1,
+};
+const LAYOUT_COLS: Record<InvoiceLayout, number> = {
+  "A4-2": 1,
+  "A4-4": 2,
+  original: 1,
+};
 
-    return exportPdfs(items, 1, 1, false);
-}
-
-export async function exportInvoice(items: InvoiceItem[]) {
-    // return exportPdfs(items, 2, 1);
-    return exportPdfs(items, 2, 2, true);
-    // return exportPdfs(items, 4, 2, false);
-}
-
-async function exportPdfs(
-    items: InvoiceItem[],
-    rows: number = 1, // 行必须偶数，这样才好切
-    cols: number = 1,
-    rotate: boolean = false,
+async function drawInvoice(
+  target: PDFDocument,
+  page: PDFPage,
+  file: File,
+  box: { x: number; y: number; width: number; height: number },
+  rotate = false
 ) {
-    const mergedPdf = await PDFDocument.create();
+  const fileContents = await file.arrayBuffer();
+  const [embedded] = await target.embedPdf(fileContents);
+  const scale = 1 / Math.max(
+    (rotate ? embedded.height : embedded.width) / box.width,
+    (rotate ? embedded.width : embedded.height) / box.height
+  );
+  const dims = embedded.scale(Math.min(1, scale) * 0.96);
 
-    function newPage() {
-        page = mergedPdf.addPage();
+  const opts: PDFPageDrawPageOptions = {
+    ...dims,
+    x: box.x + (box.width - (rotate ? dims.height : dims.width)) / 2,
+    y: box.y + (box.height - (rotate ? dims.width : dims.height)) / 2,
+  };
+  if (rotate) opts.rotate = degrees(90);
 
-        if (rows > 1) {
-            const { width: pageWidth, height: pageHeight /* A4的高 */ } = page!.getSize();
-            // Draw a dashed line in the center of the page
-            page!.drawLine({
-                start: { x: 0, y: pageHeight / 2 },
-                end: { x: pageWidth, y: pageHeight / 2 },
-                thickness: 1,
-                dashArray: [5, 10],
-                color: rgb(0, 0, 0), // Black color
-                opacity: 0.5,
-            });
-        }
+  page.drawPage(embedded, opts);
+}
 
-        return page;
+export async function exportInvoices(
+  items: InvoiceItem[],
+  layout: InvoiceLayout = "A4-2"
+) {
+  const usable = items.filter((item) => item.invoiceId);
+  if (!usable.length) throw new Error("没有可导出的发票（缺少发票号码）");
+
+  const mergedPdf = await PDFDocument.create();
+  const rows = LAYOUT_ROWS[layout];
+  const cols = LAYOUT_COLS[layout];
+  const perPage = rows * cols;
+  const padding = 24;
+  const gap = layout === "A4-4" ? 10 : 0;
+  let page: PDFPage;
+
+  for (let i = 0; i < usable.length; i++) {
+    const item = usable[i];
+    const slot = i % perPage;
+
+    if (slot === 0) {
+      page = mergedPdf.addPage();
+      if (layout === "A4-2") {
+        const { width, height } = page.getSize();
+        page.drawLine({
+          start: { x: 0, y: height / 2 },
+          end: { x: width, y: height / 2 },
+          thickness: 0.8,
+          dashArray: [5, 8],
+          color: rgb(0.75, 0.78, 0.83),
+        });
+      }
     }
 
-    const invoiceNumOnePage = rows * cols;
+    if (layout === "original") continue;
 
-    const leftPadding = 25;
-    const padding = leftPadding + 5 // 用于左右空格
+    const { width: pageWidth, height: pageHeight } = page.getSize();
+    const cellWidth = (pageWidth - padding * 2 - gap * (cols - 1)) / cols;
+    const cellHeight = pageHeight / rows;
+    const row = Math.floor(slot / cols);
+    const col = slot % cols;
 
-    // 遍历选择的每个文件
-    let page: PDFPage;
-    for (let i = 0, validPageNum = 0; i < items.length; i++) {
-        let { file, invoiceId } = items[i];
-        if (!invoiceId) {
-            console.error("no invoiceId", items[i]);
-            continue;
-        }
+    await drawInvoice(mergedPdf, page, item.file, {
+      x: padding + col * (cellWidth + gap),
+      y: pageHeight - (row + 1) * cellHeight,
+      width: cellWidth,
+      height: cellHeight,
+    });
+  }
 
-        const fileContents = await file.arrayBuffer();
-
-        let j = (validPageNum++) % invoiceNumOnePage;
-        if (j === 0) {
-            page = newPage();
-        }
-
-        const { width: pageWidth, height: pageHeight } = page!.getSize();
-        const cellWidth = (pageWidth - padding) / cols; // 每格的宽, 
-        const cellHeight = pageHeight / rows; // 每格的高
-
-        const [ep] = await mergedPdf.embedPdf(fileContents);
-
-        let opts: PDFPageDrawPageOptions;
-        if (rotate) {
-            const scaler = 1 / Math.max(ep.height / cellWidth, ep.width / cellHeight);  // 旋转后宽高换了
-            const dims = ep.scale(Math.min(1, scaler) * 0.95); // 缩小一点
-
-            const row = Math.floor(j / cols);
-            const col = j % cols;
-
-            // 坐标算左下角, 原点在页面的左下角就是数学上的坐标系
-            // 从结果往前推。左下角要转到目标为止，那么就要往右边多移动一格
-            opts = {
-                ...dims,
-                x: leftPadding + cellWidth * (col + 1),
-                y: pageHeight - (cellHeight * row + cellHeight - (cellHeight - dims.width) / 2),
-                rotate: degrees(90),
-            };
-
-        } else {
-            const scaler = 1 / Math.max(ep.height / cellHeight, ep.width / cellWidth); // 适配格子尺寸
-            const dims = ep.scale(Math.min(1, scaler) * 0.95); // 缩小一点
-
-            // 坐标算左下角, 原点在页面的左下角就是数学上的坐标系
-            const currentRow = Math.floor(j / cols);
-            const currentCol = j % cols;
-            opts = {
-                ...dims,
-                x: leftPadding + cellWidth * currentCol,
-                y: pageHeight - (cellHeight * currentRow + cellHeight - (cellHeight - dims.height) / 2),
-            };
-        }
-
-        // console.log(opts);
-        page!.drawPage(ep, opts);
+  if (layout === "original") {
+    const sourcePdf = await PDFDocument.create();
+    for (const item of usable) {
+      const source = await PDFDocument.load(await item.file.arrayBuffer());
+      const pages = await sourcePdf.copyPages(source, source.getPageIndices());
+      pages.forEach((pdfPage) => sourcePdf.addPage(pdfPage));
     }
+    return await sourcePdf.save();
+  }
 
-    return await mergedPdf.save();
+  return await mergedPdf.save();
+}
+
+export function buildInvoiceCsv(items: InvoiceItem[]) {
+  const escape = (value: string | number | undefined) =>
+    `"${String(value ?? "").replace(/"/g, '""')}"`;
+  const rows = [
+    ["序号", "类型", "开票日期", "金额", "发票号码", "付款方", "收款方", "文件名", "备注"],
+    ...items.map((item, index) => [
+      index + 1,
+      item.type,
+      item.time?.format("YYYY-MM-DD") || "",
+      Number.isNaN(item.amount) ? "" : item.amount.toFixed(2),
+      item.invoiceId,
+      item.payer,
+      item.receivingCompany,
+      item.file.name,
+      item.warnings?.join("；") || "",
+    ]),
+  ];
+  return "﻿" + rows.map((row) => row.map(escape).join(",")).join("\r\n");
 }

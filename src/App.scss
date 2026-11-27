@@ -1,31 +1,197 @@
 .application {
-    .tool-box {
-        .tool {
-            width: 100vw;
-            height: 100vh;
-            display: flex;
-        }
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(79, 93, 121, 0.08), transparent 34%),
+    radial-gradient(circle at 92% 100%, rgba(78, 128, 252, 0.09), transparent 36%),
+    #f6f8fb;
 
+  .app-header {
+    height: 64px;
+    padding: 0 32px;
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    background: rgba(255, 255, 255, 0.92);
+    border-bottom: 1px solid #e5e8ef;
+    box-shadow: 0 1px 0 rgba(31, 46, 78, 0.02);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    backdrop-filter: blur(8px);
+  }
+
+  .app-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 190px;
+
+    strong {
+      display: block;
+      font-size: 15px;
+      color: #24314a;
+      letter-spacing: 0.5px;
     }
 
-    .hidden {
-        // display: none;
-        // 保持位置
-        visibility: hidden;
+    small {
+      display: block;
+      color: #8b97af;
+      font-size: 11px;
+    }
+  }
+
+  .app-brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    background: linear-gradient(135deg, #3b5bdb, #4e80fc);
+    box-shadow: 0 6px 14px rgba(78, 128, 252, 0.25);
+  }
+
+  .app-nav {
+    display: flex;
+    gap: 6px;
+    flex: 1;
+  }
+
+  .app-nav-item {
+    border: 0;
+    background: transparent;
+    color: #6b7690;
+    padding: 8px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    display: inline-flex;
+    gap: 8px;
+    align-items: center;
+    cursor: pointer;
+    transition: background 0.18s ease, color 0.18s ease;
+
+    &:hover {
+      background: #f0f3f9;
+      color: #35425e;
+    }
+
+    &.active {
+      background: #eaf0ff;
+      color: #315cc4;
+      font-weight: 600;
+    }
+  }
+
+  .app-header-meta {
+    color: #6b7690;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #2f9e44;
+    box-shadow: 0 0 0 3px rgba(47, 158, 68, 0.12);
+  }
+
+  .app-main {
+    padding: 28px 32px 40px;
+  }
+
+  .app-tool-meta {
+    max-width: 1080px;
+    margin: 0 auto 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 20px;
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 22px;
+      color: #24314a;
+      letter-spacing: 0.3px;
+    }
+
+    p {
+      margin: 0;
+      color: #8b97af;
+      font-size: 13px;
+    }
+  }
+
+  .app-step-hint {
+    color: #8b97af;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .tool-box {
+    max-width: 1080px;
+    margin: 0 auto;
+
+    .tool {
+      min-height: 560px;
+      display: flex;
+    }
+  }
+
+  .hidden {
+    visibility: hidden;
+  }
+
+  .pager {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 50vh;
+    display: flex;
+    justify-content: space-between;
+    pointer-events: none;
+
+    & > button {
+      pointer-events: initial;
+    }
+  }
+}
+
+@media (max-width: 900px) {
+  .application {
+    .app-header {
+      padding: 0 16px;
+      gap: 12px;
+    }
+
+    .app-brand {
+      min-width: auto;
+    }
+
+    .app-brand small,
+    .app-header-meta,
+    .app-nav-item span {
+      display: none;
+    }
+
+    .app-main {
+      padding: 20px 16px 32px;
+    }
+
+    .app-tool-meta {
+      align-items: flex-start;
+      flex-direction: column;
     }
 
     .pager {
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: 50vh;
-        display: flex;
-        justify-content: space-between;
-        pointer-events: none;
-
-        & > button {
-            pointer-events: initial;
-        }
+      display: none;
     }
-
+  }
 }

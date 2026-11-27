@@ -1,4 +1,4 @@
-import { createSlice, isAnyOf, PayloadAction } from "@reduxjs/toolkit";
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import { newFilesData } from "./fetchData";
 
 export type SortBy = "MODIFIED" | "TYPE" | "AMOUNT";
@@ -9,14 +9,14 @@ function sort_(items: InvoiceItem[], sortBy?: SortBy, sortOrder?: SortOrder) {
   files.sort((a, b) => {
     switch (sortBy) {
       case "MODIFIED": {
-        const delta = a.time.unix() - b.time.unix();
+        const delta = (a.time?.valueOf() || 0) - (b.time?.valueOf() || 0);
         return delta > 0 ? 1 : delta === 0 ? 0 : -1;
       }
       case "TYPE":
         return a.type.localeCompare(b.type);
       case "AMOUNT":
         return Math.sign(a.amount - b.amount);
-      default: 
+      default:
         return 0;
     }
   });
@@ -33,21 +33,25 @@ export enum InvoiceStatus {
 }
 
 export interface InvoiceItem {
+  id: string;
   file: File;
   type: string;
   time: moment.Moment;
   invoiceId: string;
   amount: number;
-  receivingCompany?: string;
   payer?: string;
+  receivingCompany?: string;
+  warnings?: string[];
 }
 
 export interface InvoiceState {
-  items: Array<InvoiceItem>;
-  selectedItems: number[];
+  items: InvoiceItem[];
+  selectedItems: string[];
   sortBy?: SortBy;
   sortOrder?: SortOrder;
   pending: boolean;
+  errors: string[];
+  notice?: string;
 }
 
 const initialState: InvoiceState = {
@@ -55,110 +59,82 @@ const initialState: InvoiceState = {
   selectedItems: [],
   sortOrder: "ASC",
   pending: false,
+  errors: [],
 };
+
+const getIds = (items: InvoiceItem[]) => items.map((item) => item.id);
 
 export const invoiceSlice = createSlice({
   name: "invoice",
   initialState,
-  // The `reducers` field lets us define reducers and generate associated actions
   reducers: {
     clear: (state) => {
       state.items = [];
+      state.selectedItems = [];
+      state.errors = [];
+      state.notice = undefined;
     },
-    deleteFile: (state, action: PayloadAction<number[]>) => {
-      const files = [];
-      const selectedItems = [];
-      for (let i = 0; i < state.items.length; i++) {
-        if (!action.payload.includes(i)) {
-          files.push(state.items[i]);
-          
-          if (state.selectedItems.includes(i)) {
-            selectedItems.push(i);
-          }
-        }
-      }
-      state.selectedItems = selectedItems;
-      state.items = files;
+    deleteFile: (state, action: PayloadAction<string[]>) => {
+      const ids = new Set(action.payload);
+      state.items = state.items.filter((item) => !ids.has(item.id));
+      state.selectedItems = state.selectedItems.filter((id) => !ids.has(id));
     },
     toggleSelectAll: (state) => {
       const total = state.items.length;
-      const ids: number[] = [];
-      if (state.selectedItems.length !== total) {
-        for (let i = 0; i < total; i++) {
-          ids.push(i);
-        }
-      }
-      state.selectedItems = ids;
+      state.selectedItems =
+        state.selectedItems.length === total ? [] : getIds(state.items);
     },
-    selects: (state, action: PayloadAction<number[]>) => {
-      const ids = action.payload;
-      state.selectedItems = Array.from(ids.values());
+    selects: (state, action: PayloadAction<string[]>) => {
+      state.selectedItems = Array.from(new Set(action.payload));
     },
-    toggleSelect: (state, action: PayloadAction<number>) => {
+    toggleSelect: (state, action: PayloadAction<string>) => {
       const ids = new Set(state.selectedItems);
-      const id = action.payload;
-      if (ids.has(id)) {
-        ids.delete(id);
+      if (ids.has(action.payload)) {
+        ids.delete(action.payload);
       } else {
-        ids.add(id);
+        ids.add(action.payload);
       }
-      state.selectedItems = Array.from(ids.values());
+      state.selectedItems = Array.from(ids);
     },
     sortBy: (state, action: PayloadAction<SortBy>) => {
-      const sortBy = action.payload;
-
-      let files = sort_(state.items, sortBy, state.sortOrder);
-
-      state.sortBy = sortBy;
-      state.items = files;
+      state.sortBy = action.payload;
+      state.items = sort_(state.items, state.sortBy, state.sortOrder);
     },
     sortOrder: (state, action: PayloadAction<SortOrder>) => {
-      const sortOrder = action.payload;
-
-      let files = [...state.items];
-      if (sortOrder !== state.sortOrder) {
-        files = files.reverse();
-      }
-
-      state.sortOrder = sortOrder;
-      state.items = files;
+      state.sortOrder = action.payload;
+      state.items = sort_(state.items, state.sortBy, state.sortOrder);
     },
     reorder: (
       state,
       action: PayloadAction<{ oldIndex: number; newIndex: number }>
     ) => {
-      console.log("reorder", action);
-      if (action.payload.oldIndex !== action.payload.newIndex) {
-        let newFiles = [...state.items];
-        let { oldIndex, newIndex } = action.payload;
-
-        const oldFile = newFiles[oldIndex];
-        // 先处理大的
-        if (newIndex > oldIndex) {
-          newFiles.splice(newIndex, 0, oldFile);
-          newFiles.splice(oldIndex, 1);
-        } else {
-          newFiles.splice(oldIndex, 1);
-          newFiles.splice(newIndex, 0, oldFile);
-        }
-        state.items = newFiles;
-      }
+      const { oldIndex, newIndex } = action.payload;
+      if (oldIndex === newIndex) return;
+      const items = [...state.items];
+      const [moved] = items.splice(oldIndex, 1);
+      items.splice(newIndex, 0, moved);
+      state.items = items;
+      state.sortBy = undefined;
+    },
+    dismissNotice: (state) => {
+      state.notice = undefined;
     },
   },
-  // The `extraReducers` field lets the slice handle actions defined elsewhere,
-  // including actions generated by createAsyncThunk or in other slices.
   extraReducers: (builder) => {
-    builder.addCase(newFilesData.fulfilled, (state, action: any) => {
-      let items = action.payload;
-      items = [...state.items, ...items];
-      let files = sort_(items, state.sortBy, state.sortOrder);
-
-      state.items = files;
+    builder.addCase(newFilesData.fulfilled, (state, action) => {
+      const items = [...state.items, ...action.payload.items];
+      state.items = sort_(items, state.sortBy, state.sortOrder);
+      state.errors = [...state.errors, ...action.payload.errors];
+      state.notice = `已添加 ${action.payload.items.length} 张发票`;
       state.pending = false;
     });
-
-    builder.addCase(newFilesData.pending, (state, action: any) => {
+    builder.addCase(newFilesData.rejected, (state, action) => {
+      state.errors.push(action.error.message || "读取发票失败");
+      state.pending = false;
+    });
+    builder.addCase(newFilesData.pending, (state) => {
       state.pending = true;
+      state.notice = undefined;
     });
   },
 });

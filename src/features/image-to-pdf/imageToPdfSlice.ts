@@ -7,7 +7,7 @@ export type OutputType = "SINGLE" | "ALL";
 
 export type PageSize = "A4" | "原图尺寸";
 export type Orientation = "横向" | "纵向";
-export type Margin = "宽边距" | "窄边距";
+export type Margin = "宽边距" | "窄边距" | "无边距";
 export type Watermark = "无水印";
 
 export interface IPageSetting {
@@ -22,20 +22,15 @@ export class PageSetting implements IPageSetting {
   margin?: Margin;
   watermark?: Watermark;
 
-  constructor() {
-    this.pageSize = "A4";
-    this.orientation = "横向";
-    this.margin = "窄边距";
-    this.watermark = "无水印";
+  constructor(setting: IPageSetting = {}) {
+    this.pageSize = setting.pageSize || "A4";
+    this.orientation = setting.orientation || "纵向";
+    this.margin = setting.margin || "窄边距";
+    this.watermark = setting.watermark || "无水印";
   }
 
-  set({ pageSize, orientation, margin, watermark }: IPageSetting) {
-    const that = new PageSetting();
-    that.pageSize = pageSize || this.pageSize;
-    that.orientation = orientation || this.orientation;
-    that.margin = margin || this.margin;
-    that.watermark = watermark || this.watermark;
-    return that;
+  set(patch: IPageSetting) {
+    return new PageSetting({ ...this, ...patch });
   }
 
   toString() {
@@ -46,11 +41,17 @@ export class PageSetting implements IPageSetting {
   }
 }
 
+export interface ImageFile {
+  id: string;
+  file: File;
+  rotation: number;
+}
+
 export interface ImageToPdfState {
-  files: Array<File>;
+  files: ImageFile[];
   sortBy?: SortBy;
   sortOrder?: SortOrder;
-  outputType: OutputType; // 合并到一个，还是一图一pdf
+  outputType: OutputType;
   pageSetting: PageSetting;
 }
 
@@ -62,131 +63,88 @@ const initialState: ImageToPdfState = {
 };
 
 const nameWithoutExt = (url: string = "") => {
-  const temp = url.split("/");
-  const filename = temp[temp.length - 1];
-  const filenameWithoutSuffix = filename.split(/#|\?/)[0];
-  // return (/\.[^./\\]*$/.exec(filenameWithoutSuffix) || [""])[0];
-  return (/(.*)\./.exec(filenameWithoutSuffix) || ["", ""])[1];
+  const filename = url.split("/").pop() || "";
+  return (/(.*)\./.exec(filename.split(/[#?]/)[0]) || ["", ""])[1];
 };
+
+function sort_(files: ImageFile[], sortBy?: SortBy, sortOrder?: SortOrder) {
+  const sorted = [...files];
+  if (!sortBy) return sorted;
+  const notNumNames = sorted.filter((item) =>
+    Number.isNaN(Number(nameWithoutExt(item.file.name)))
+  );
+  sorted.sort((a, b) => {
+    switch (sortBy) {
+      case "NAME":
+        return notNumNames.length === 0
+          ? Number(nameWithoutExt(a.file.name)) - Number(nameWithoutExt(b.file.name))
+          : a.file.name.localeCompare(b.file.name);
+      case "MODIFIED":
+        return a.file.lastModified - b.file.lastModified;
+      case "TYPE":
+        return a.file.type.localeCompare(b.file.type);
+      case "SIZE":
+        return a.file.size - b.file.size;
+      default:
+        return 0;
+    }
+  });
+  return sortOrder === "DESC" ? sorted.reverse() : sorted;
+}
 
 export const imageToPdfSlice = createSlice({
   name: "imageToPdf",
   initialState,
-  // The `reducers` field lets us define reducers and generate associated actions
   reducers: {
     clear: (state) => {
       state.files = [];
     },
-    append: (state, action: PayloadAction<File[]>) => {
+    append: (state, action: PayloadAction<ImageFile[]>) => {
       state.files = [...state.files, ...action.payload];
     },
-    deleteFile: (state, action: PayloadAction<number>) => {
-      const files = [...state.files];
-      files.splice(action.payload, 1);
-      state.files = files;
+    deleteFile: (state, action: PayloadAction<string>) => {
+      state.files = state.files.filter((item) => item.id !== action.payload);
+    },
+    rotate: (state, action: PayloadAction<string>) => {
+      const item = state.files.find((item) => item.id === action.payload);
+      if (item) item.rotation = (item.rotation + 90) % 360;
     },
     sortBy: (state, action: PayloadAction<SortBy>) => {
-      const sortBy = action.payload;
-
-      let files = [...state.files];
-      // 都是数字
-      const notNumNames = files
-        .map((file) => file.name)
-        .filter((file) => {
-          const n = Number(nameWithoutExt(file));
-          return Number.isNaN(n);
-        });
-      files.sort((a, b) => {
-        switch (sortBy) {
-          case "NAME": {
-            if (notNumNames.length === 0) {
-              const aa = Number(nameWithoutExt(a.name));
-              const bb = Number(nameWithoutExt(b.name));
-              const delta = aa - bb;
-              return delta > 0 ? 1 : delta === 0 ? 0 : -1;
-            } else {
-              return a.name.localeCompare(b.name);
-            }
-          }
-          case "MODIFIED": {
-            const delta = a.lastModified - b.lastModified;
-            return delta > 0 ? 1 : delta === 0 ? 0 : -1;
-          }
-          case "TYPE":
-            return a.type.localeCompare(b.type);
-          case "SIZE": {
-            const delta = a.size - b.size;
-            return delta > 0 ? 1 : delta === 0 ? 0 : -1;
-          }
-        }
-      });
-      if (state.sortOrder === "DESC") {
-        files = files.reverse();
-      }
-
-      state.sortBy = sortBy;
-      state.files = files;
+      state.sortBy = action.payload;
+      state.files = sort_(state.files, state.sortBy, state.sortOrder);
     },
     sortOrder: (state, action: PayloadAction<SortOrder>) => {
-      const sortOrder = action.payload;
-
-      let files = [...state.files];
-      if (sortOrder !== state.sortOrder) {
-        files = files.reverse();
-      }
-
-      state.sortOrder = sortOrder;
-      state.files = files;
+      state.sortOrder = action.payload;
+      state.files = sort_(state.files, state.sortBy, state.sortOrder);
     },
     reorder: (
       state,
       action: PayloadAction<{ oldIndex: number; newIndex: number }>
     ) => {
-      console.log("reorder", action);
-      if (action.payload.oldIndex !== action.payload.newIndex) {
-        let newFiles = [...state.files];
-        let { oldIndex, newIndex } = action.payload;
-
-        const oldFile = newFiles[oldIndex];
-        // 先处理大的
-        if (newIndex > oldIndex) {
-          newFiles.splice(newIndex, 0, oldFile);
-          newFiles.splice(oldIndex, 1);
-        } else {
-          newFiles.splice(oldIndex, 1);
-          newFiles.splice(newIndex, 0, oldFile);
-        }
-        state.files = newFiles;
-      }
+      const { oldIndex, newIndex } = action.payload;
+      if (oldIndex === newIndex) return;
+      const files = [...state.files];
+      const [moved] = files.splice(oldIndex, 1);
+      files.splice(newIndex, 0, moved);
+      state.files = files;
+      state.sortBy = undefined;
     },
     changeOutputType: (state, action: PayloadAction<OutputType>) => {
-      const type = action.payload;
-      state.outputType = type;
+      state.outputType = action.payload;
     },
     changePageSize: (state, action: PayloadAction<PageSize>) => {
-      const oldSetting = state.pageSetting;
-      if (oldSetting.pageSize !== action.payload)
-        state.pageSetting = oldSetting.set({ pageSize: action.payload });
+      state.pageSetting = state.pageSetting.set({ pageSize: action.payload });
     },
     changeOrientation: (state, action: PayloadAction<Orientation>) => {
-      const oldSetting = state.pageSetting;
-      if (oldSetting.orientation !== action.payload)
-        state.pageSetting = oldSetting.set({ orientation: action.payload });
+      state.pageSetting = state.pageSetting.set({ orientation: action.payload });
     },
     changeMargin: (state, action: PayloadAction<Margin>) => {
-      const oldSetting = state.pageSetting;
-      if (oldSetting.margin !== action.payload)
-        state.pageSetting = oldSetting.set({ margin: action.payload });
+      state.pageSetting = state.pageSetting.set({ margin: action.payload });
     },
     changeWatermark: (state, action: PayloadAction<Watermark>) => {
-      const oldSetting = state.pageSetting;
-      if (oldSetting.watermark !== action.payload)
-        state.pageSetting = oldSetting.set({ watermark: action.payload });
+      state.pageSetting = state.pageSetting.set({ watermark: action.payload });
     },
   },
-  // The `extraReducers` field lets the slice handle actions defined elsewhere,
-  // including actions generated by createAsyncThunk or in other slices.
-  extraReducers: (builder) => {},
 });
 
 export const actions = imageToPdfSlice.actions;

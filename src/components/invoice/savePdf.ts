@@ -1,6 +1,8 @@
 import {
   degrees,
+  PageSizes,
   PDFDocument,
+  PDFEmbeddedPage,
   PDFPage,
   PDFPageDrawPageOptions,
   rgb,
@@ -20,19 +22,18 @@ const LAYOUT_COLS: Record<InvoiceLayout, number> = {
   original: 1,
 };
 
-async function drawInvoice(
-  target: PDFDocument,
+function drawEmbeddedPage(
   page: PDFPage,
-  file: File,
+  embedded: PDFEmbeddedPage,
   box: { x: number; y: number; width: number; height: number },
   rotate = false
 ) {
-  const fileContents = await file.arrayBuffer();
-  const [embedded] = await target.embedPdf(fileContents);
-  const scale = 1 / Math.max(
-    (rotate ? embedded.height : embedded.width) / box.width,
-    (rotate ? embedded.width : embedded.height) / box.height
-  );
+  const scale =
+    1 /
+    Math.max(
+      (rotate ? embedded.height : embedded.width) / box.width,
+      (rotate ? embedded.width : embedded.height) / box.height
+    );
   const dims = embedded.scale(Math.min(1, scale) * 0.96);
 
   const opts: PDFPageDrawPageOptions = {
@@ -52,20 +53,37 @@ export async function exportInvoices(
   const usable = items.filter((item) => item.invoiceId);
   if (!usable.length) throw new Error("没有可导出的发票（缺少发票号码）");
 
+  if (layout === "original") {
+    const sourcePdf = await PDFDocument.create();
+    for (const item of usable) {
+      const source = await PDFDocument.load(await item.file.arrayBuffer());
+      const pages = await sourcePdf.copyPages(source, source.getPageIndices());
+      pages.forEach((pdfPage) => sourcePdf.addPage(pdfPage));
+    }
+    return await sourcePdf.save();
+  }
+
   const mergedPdf = await PDFDocument.create();
+  const embeddedPages: PDFEmbeddedPage[] = [];
+  for (const item of usable) {
+    const source = await PDFDocument.load(await item.file.arrayBuffer());
+    const indices = source.getPageIndices();
+    const embedded = await mergedPdf.embedPdf(source, indices);
+    embeddedPages.push(...embedded);
+  }
+
   const rows = LAYOUT_ROWS[layout];
   const cols = LAYOUT_COLS[layout];
   const perPage = rows * cols;
   const padding = 24;
   const gap = layout === "A4-4" ? 10 : 0;
-  let page: PDFPage;
+  let page!: PDFPage;
 
-  for (let i = 0; i < usable.length; i++) {
-    const item = usable[i];
+  for (let i = 0; i < embeddedPages.length; i++) {
     const slot = i % perPage;
 
     if (slot === 0) {
-      page = mergedPdf.addPage();
+      page = mergedPdf.addPage(PageSizes.A4);
       if (layout === "A4-2") {
         const { width, height } = page.getSize();
         page.drawLine({
@@ -78,30 +96,18 @@ export async function exportInvoices(
       }
     }
 
-    if (layout === "original") continue;
-
     const { width: pageWidth, height: pageHeight } = page.getSize();
     const cellWidth = (pageWidth - padding * 2 - gap * (cols - 1)) / cols;
     const cellHeight = pageHeight / rows;
     const row = Math.floor(slot / cols);
     const col = slot % cols;
 
-    await drawInvoice(mergedPdf, page, item.file, {
+    drawEmbeddedPage(page, embeddedPages[i], {
       x: padding + col * (cellWidth + gap),
       y: pageHeight - (row + 1) * cellHeight,
       width: cellWidth,
       height: cellHeight,
     });
-  }
-
-  if (layout === "original") {
-    const sourcePdf = await PDFDocument.create();
-    for (const item of usable) {
-      const source = await PDFDocument.load(await item.file.arrayBuffer());
-      const pages = await sourcePdf.copyPages(source, source.getPageIndices());
-      pages.forEach((pdfPage) => sourcePdf.addPage(pdfPage));
-    }
-    return await sourcePdf.save();
   }
 
   return await mergedPdf.save();
@@ -124,5 +130,5 @@ export function buildInvoiceCsv(items: InvoiceItem[]) {
       item.warnings?.join("；") || "",
     ]),
   ];
-  return "﻿" + rows.map((row) => row.map(escape).join(",")).join("\r\n");
+  return "\uFEFF" + rows.map((row) => row.map(escape).join(",")).join("\r\n");
 }

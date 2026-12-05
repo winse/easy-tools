@@ -18,7 +18,7 @@ const parseDate = (value: string) => {
   return digits ? moment(`${digits[1]}-${digits[2]}-${digits[3]}`, "YYYY-MM-DD") : moment.invalid();
 };
 
-function buildLines(items: TextItem[]) {
+export function buildLines(items: TextItem[]) {
   const sorted = items
     .filter((item) => item.str.trim() !== "")
     .sort((t1, t2) => {
@@ -44,24 +44,23 @@ function buildLines(items: TextItem[]) {
     .map((y) => lines[y]);
 }
 
-async function parseFile(file: File): Promise<InvoiceItem> {
-  const pdfBuffer = await file.arrayBuffer();
-  const task: PDFDocumentLoadingTask = pdfjsLib.getDocument({
-    data: pdfBuffer,
-    cMapPacked: true,
-    cMapUrl: "https://cdn.jsdelivr.net/npm/pdfjs-dist@2.2.228/cmaps/",
-  });
-  const pdfDoc = await task.promise;
-  const warnings: string[] = [];
+export interface ParsedInvoiceFields {
+  type: string;
+  time: moment.Moment;
+  invoiceId: string;
+  amount: number;
+  payer: string;
+  receivingCompany: string;
+  warnings: string[];
+}
 
-  const allLines: string[][] = [];
-  for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
-    const page = await pdfDoc.getPage(pageNum);
-    const textContent = await page.getTextContent();
-    allLines.push(...buildLines(textContent.items as TextItem[]));
+export function parseInvoiceLines(allLines: string[][], numPages = 1): ParsedInvoiceFields {
+  const warnings: string[] = [];
+  if (numPages > 1) {
+    warnings.push(`多页发票（${numPages} 页）`);
   }
-  if (pdfDoc.numPages > 1) {
-    warnings.push(`多页发票（${pdfDoc.numPages} 页）`);
+  if (allLines.length === 0) {
+    warnings.push("未检测到文字层（可能是扫描件或图片版 PDF）");
   }
 
   let invoiceId = "";
@@ -74,29 +73,46 @@ async function parseFile(file: File): Promise<InvoiceItem> {
   for (const words of allLines) {
     const line = words.join("").replace(/\s/g, "");
 
-    if (line.startsWith("*")) {
-      const end = line.indexOf("*", 1);
-      if (end > 0) type = line.substring(1, end);
+    if (type === "其他") {
+      const typeMatch = line.match(/^\*([^*]{1,40})\*/);
+      if (typeMatch?.[1]) {
+        type = typeMatch[1];
+      }
     }
 
     if (/价税合计[(（]大写[)）]/.test(line) && /[(（]小写[)）]/.test(line)) {
-      const value = words[words.length - 1]?.replace(/[^0-9.]/g, "");
-      if (value) amount = Number(value);
+      const amountMatch = line.match(/[(（]小写[)）][^0-9-]*[¥￥]?(-?\d+(?:\.\d{1,2})?)/);
+      if (amountMatch?.[1]) {
+        amount = Number(amountMatch[1]);
+      } else {
+        for (let i = words.length - 1; i >= 0; i--) {
+          const token = words[i].replace(/[^0-9.-]/g, "");
+          if (/^-?\d+(?:\.\d{1,2})?$/.test(token)) {
+            amount = Number(token);
+            break;
+          }
+        }
+      }
     }
 
     if (/开票日期[:：]/.test(line)) {
-      const value = line.substring(line.indexOf("开票日期") + 5);
-      time = parseDate(value);
+      const dateMatch = line.match(/开票日期[:：](.+)/);
+      if (dateMatch?.[1]) {
+        time = parseDate(dateMatch[1]);
+      }
     }
 
     if (/发票号码[:：]/.test(line)) {
-      const value = line.substring(line.indexOf("发票号码") + 5);
+      const idMatch = line.match(/发票号码[:：](.+)/);
+      const value = idMatch?.[1] || "";
       invoiceId = value.match(/\d{8,20}/)?.[0] || value.slice(0, 20);
     }
 
     if (/名称[:：]/.test(line)) {
-      const matches = line.matchAll(/名称[:：]([^名称]{2,60})/g);
-      const names = Array.from(matches, (match) => match[1]).filter(Boolean);
+      const matches = line.matchAll(
+        /名称[:：](.+?)(?=(?:购买方|销售方)?名称[:：]|纳税人识别号|统一社会信用代码|地址[、,]?电话|开户行|密码区|销售方|购买方|$)/g
+      );
+      const names = Array.from(matches, (match) => match[1].trim()).filter(Boolean);
       for (const name of names) {
         if (!payer) payer = name;
         else if (!receivingCompany) receivingCompany = name;
@@ -110,16 +126,54 @@ async function parseFile(file: File): Promise<InvoiceItem> {
   if (!payer || !receivingCompany) warnings.push("购销方信息不完整");
 
   return {
-    id: uuidv4(),
-    file,
     type,
-    time: time.isValid() ? time : moment(file.lastModified),
+    time,
     invoiceId,
     amount: Number.isFinite(amount) ? amount : NaN,
     payer,
     receivingCompany,
     warnings,
   };
+}
+
+function getLocalCMapUrl(): string {
+  const base = (process.env.PUBLIC_URL || "").replace(/\/$/, "");
+  return `${base}/cmaps/`;
+}
+
+async function parseFile(file: File): Promise<InvoiceItem> {
+  const pdfBuffer = await file.arrayBuffer();
+  const task: PDFDocumentLoadingTask = pdfjsLib.getDocument({
+    data: pdfBuffer,
+    cMapPacked: true,
+    cMapUrl: getLocalCMapUrl(),
+  });
+  const pdfDoc = await task.promise;
+
+  try {
+    const allLines: string[][] = [];
+    for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+      const page = await pdfDoc.getPage(pageNum);
+      const textContent = await page.getTextContent();
+      allLines.push(...buildLines(textContent.items as TextItem[]));
+    }
+
+    const parsed = parseInvoiceLines(allLines, pdfDoc.numPages);
+
+    return {
+      id: uuidv4(),
+      file,
+      type: parsed.type,
+      time: parsed.time.isValid() ? parsed.time : moment(file.lastModified),
+      invoiceId: parsed.invoiceId,
+      amount: parsed.amount,
+      payer: parsed.payer,
+      receivingCompany: parsed.receivingCompany,
+      warnings: parsed.warnings,
+    };
+  } finally {
+    await pdfDoc.destroy();
+  }
 }
 
 export interface NewFilesResult {

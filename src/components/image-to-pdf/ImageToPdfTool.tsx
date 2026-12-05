@@ -70,12 +70,17 @@ export function ImageToPdfTool() {
   };
 
   const exportPdf = async (openPreview: boolean) => {
+    const previewWindow = openPreview ? window.open("", "_blank") : null;
     setBusy(true);
     try {
       if (openPreview) {
         const bytes = await createPdf(files, pageSize, orientation, margin);
         const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-        window.open(url, "_blank");
+        if (previewWindow) {
+          previewWindow.location.href = url;
+        } else {
+          window.open(url, "_blank");
+        }
         setTimeout(() => URL.revokeObjectURL(url), 60_000);
         return;
       }
@@ -98,6 +103,7 @@ export function ImageToPdfTool() {
         showSuccess("PDF 已导出");
       }
     } catch (error) {
+      previewWindow?.close();
       showError(error instanceof Error ? error.message : "导出失败");
     } finally {
       setBusy(false);

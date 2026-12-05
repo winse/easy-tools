@@ -75,36 +75,48 @@ export async function exportInvoices(
   const rows = LAYOUT_ROWS[layout];
   const cols = LAYOUT_COLS[layout];
   const perPage = rows * cols;
-  const padding = 24;
-  const gap = layout === "A4-4" ? 10 : 0;
+  const padding = layout === "A4-4" ? 16 : 24;
+  const gap = layout === "A4-4" ? 12 : 0;
+  const pageSize: [number, number] =
+    layout === "A4-4" ? [PageSizes.A4[1], PageSizes.A4[0]] : PageSizes.A4;
   let page!: PDFPage;
 
   for (let i = 0; i < embeddedPages.length; i++) {
     const slot = i % perPage;
 
     if (slot === 0) {
-      page = mergedPdf.addPage(PageSizes.A4);
-      if (layout === "A4-2") {
-        const { width, height } = page.getSize();
+      page = mergedPdf.addPage(pageSize);
+      const { width, height } = page.getSize();
+      const dashColor = rgb(0.75, 0.78, 0.83);
+      if (layout === "A4-2" || layout === "A4-4") {
         page.drawLine({
           start: { x: 0, y: height / 2 },
           end: { x: width, y: height / 2 },
           thickness: 0.8,
           dashArray: [5, 8],
-          color: rgb(0.75, 0.78, 0.83),
+          color: dashColor,
+        });
+      }
+      if (layout === "A4-4") {
+        page.drawLine({
+          start: { x: width / 2, y: 0 },
+          end: { x: width / 2, y: height },
+          thickness: 0.8,
+          dashArray: [5, 8],
+          color: dashColor,
         });
       }
     }
 
     const { width: pageWidth, height: pageHeight } = page.getSize();
     const cellWidth = (pageWidth - padding * 2 - gap * (cols - 1)) / cols;
-    const cellHeight = pageHeight / rows;
+    const cellHeight = (pageHeight - padding * 2 - gap * (rows - 1)) / rows;
     const row = Math.floor(slot / cols);
     const col = slot % cols;
 
     drawEmbeddedPage(page, embeddedPages[i], {
       x: padding + col * (cellWidth + gap),
-      y: pageHeight - (row + 1) * cellHeight,
+      y: pageHeight - padding - (row + 1) * cellHeight - row * gap,
       width: cellWidth,
       height: cellHeight,
     });
@@ -113,9 +125,13 @@ export async function exportInvoices(
   return await mergedPdf.save();
 }
 
+function escapeCsvCell(value: string | number | undefined): string {
+  const raw = String(value ?? "");
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function buildInvoiceCsv(items: InvoiceItem[]) {
-  const escape = (value: string | number | undefined) =>
-    `"${String(value ?? "").replace(/"/g, '""')}"`;
   const rows = [
     ["序号", "类型", "开票日期", "金额", "发票号码", "付款方", "收款方", "文件名", "备注"],
     ...items.map((item, index) => [
@@ -130,5 +146,5 @@ export function buildInvoiceCsv(items: InvoiceItem[]) {
       item.warnings?.join("；") || "",
     ]),
   ];
-  return "\uFEFF" + rows.map((row) => row.map(escape).join(",")).join("\r\n");
+  return "\uFEFF" + rows.map((row) => row.map(escapeCsvCell).join(",")).join("\r\n");
 }

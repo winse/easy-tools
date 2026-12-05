@@ -1,8 +1,9 @@
-import { ReactNode, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Button, FocusStyleManager, Icon, IconName, Position, Toaster } from "@blueprintjs/core";
 
 import classNames from "classnames";
 
+import { useAppSelector } from "./app/hooks";
 import { ImageToPdfTool } from "./components/image-to-pdf/ImageToPdfTool";
 import { InvoiceTool } from "./components/invoice/InvoiceTool";
 
@@ -43,9 +44,45 @@ const tools: {
   },
 ];
 
+function toolIndexFromHash(): number {
+  const raw = window.location.hash.replace(/^#\/?/, "").trim();
+  const idx = tools.findIndex((tool) => tool.key === raw);
+  return idx >= 0 ? idx : 0;
+}
+
 export default function App() {
-  const [current, setCurrent] = useState<number>(0);
+  const [current, setCurrent] = useState<number>(() => toolIndexFromHash());
   const active = useMemo(() => tools[current], [current]);
+  const hasUnsavedWork = useAppSelector(
+    (state) => state.invoice.items.length > 0 || state.imageToPdf.files.length > 0
+  );
+
+  const selectTool = (index: number) => {
+    setCurrent(index);
+    const key = tools[index]?.key;
+    if (key) {
+      const targetHash = `#/${key}`;
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, "", targetHash);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onHashChange = () => setCurrent(toolIndexFromHash());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (!hasUnsavedWork) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasUnsavedWork]);
 
   return (
     <div className="application">
@@ -62,8 +99,10 @@ export default function App() {
             <button
               key={tool.key}
               type="button"
+              title={tool.title}
+              aria-label={tool.title}
               className={classNames("app-nav-item", { active: current === index })}
-              onClick={() => setCurrent(index)}
+              onClick={() => selectTool(index)}
             >
               <Icon icon={tool.icon} size={16} />
               <span>{tool.title}</span>
@@ -95,14 +134,14 @@ export default function App() {
           minimal
           icon={<Icon icon="chevron-left" size={48} />}
           className={classNames({ hidden: current === 0 })}
-          onClick={() => setCurrent(Math.max(0, current - 1))}
+          onClick={() => selectTool(Math.max(0, current - 1))}
           aria-label="上一个工具"
         />
         <Button
           minimal
           icon={<Icon icon="chevron-right" size={48} />}
           className={classNames({ hidden: current === tools.length - 1 })}
-          onClick={() => setCurrent(Math.min(tools.length - 1, current + 1))}
+          onClick={() => selectTool(Math.min(tools.length - 1, current + 1))}
           aria-label="下一个工具"
         />
       </div>

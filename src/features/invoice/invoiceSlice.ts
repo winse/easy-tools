@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
+import moment from "moment";
 import { newFilesData } from "./fetchData";
 
 export type SortBy = "MODIFIED" | "TYPE" | "AMOUNT";
@@ -48,6 +49,21 @@ export interface InvoiceItem {
   payer?: string;
   receivingCompany?: string;
   warnings?: string[];
+  addedOrder?: number;
+}
+
+export interface InvoiceEditPatch {
+  type?: string;
+  time?: moment.Moment;
+  invoiceId?: string;
+  amount?: number;
+  payer?: string;
+  receivingCompany?: string;
+}
+
+export interface InvoiceProgress {
+  done: number;
+  total: number;
 }
 
 export interface InvoiceState {
@@ -56,8 +72,10 @@ export interface InvoiceState {
   sortBy?: SortBy;
   sortOrder?: SortOrder;
   pending: boolean;
+  progress?: InvoiceProgress;
   errors: string[];
   notice?: string;
+  nextOrder: number;
 }
 
 const initialState: InvoiceState = {
@@ -66,9 +84,57 @@ const initialState: InvoiceState = {
   sortOrder: "ASC",
   pending: false,
   errors: [],
+  nextOrder: 1,
 };
 
 const getIds = (items: InvoiceItem[]) => items.map((item) => item.id);
+
+/**
+ * O(n) 稳定计算每张发票的状态（重复判定以导入先后为准，不随排序变化）。
+ */
+export function computeInvoiceStatuses(
+  items: InvoiceItem[]
+): Map<string, InvoiceStatus | undefined> {
+  const result = new Map<string, InvoiceStatus | undefined>();
+  const ordered = items
+    .map((item, idx) => ({ item, order: item.addedOrder ?? idx }))
+    .sort((a, b) => a.order - b.order);
+
+  const seenInvoiceIds = new Set<string>();
+  const seenFileKeys = new Set<string>();
+
+  for (const { item } of ordered) {
+    if (item.invoiceId) {
+      if (seenInvoiceIds.has(item.invoiceId)) {
+        result.set(item.id, InvoiceStatus.duplicate);
+      } else {
+        seenInvoiceIds.add(item.invoiceId);
+        result.set(item.id, undefined);
+      }
+    } else {
+      const fileKey = `${item.file.name}::${item.file.size}`;
+      if (seenFileKeys.has(fileKey)) {
+        result.set(item.id, InvoiceStatus.duplicate);
+      } else {
+        seenFileKeys.add(fileKey);
+        result.set(item.id, InvoiceStatus.invalid);
+      }
+    }
+  }
+
+  return result;
+}
+
+function rebuildWarnings(item: InvoiceItem): string[] {
+  const preserved = (item.warnings || []).filter(
+    (w) => w.startsWith("多页发票")
+  );
+  if (!item.invoiceId) preserved.push("未识别发票号码");
+  if (!Number.isFinite(item.amount)) preserved.push("未识别金额");
+  if (!item.time?.isValid()) preserved.push("未识别开票日期");
+  if (!item.payer || !item.receivingCompany) preserved.push("购销方信息不完整");
+  return preserved;
+}
 
 export const invoiceSlice = createSlice({
   name: "invoice",
@@ -79,11 +145,32 @@ export const invoiceSlice = createSlice({
       state.selectedItems = [];
       state.errors = [];
       state.notice = undefined;
+      state.progress = undefined;
     },
     deleteFile: (state, action: PayloadAction<string[]>) => {
       const ids = new Set(action.payload);
       state.items = state.items.filter((item) => !ids.has(item.id));
       state.selectedItems = state.selectedItems.filter((id) => !ids.has(id));
+    },
+    updateItem: (
+      state,
+      action: PayloadAction<{ id: string; patch: InvoiceEditPatch }>
+    ) => {
+      const target = state.items.find((item) => item.id === action.payload.id);
+      if (!target) return;
+      const { patch } = action.payload;
+      if (patch.type !== undefined) target.type = patch.type.trim() || "其他";
+      if (patch.invoiceId !== undefined) target.invoiceId = patch.invoiceId.trim();
+      if (patch.amount !== undefined) target.amount = patch.amount;
+      if (patch.time !== undefined) target.time = patch.time;
+      if (patch.payer !== undefined) target.payer = patch.payer.trim();
+      if (patch.receivingCompany !== undefined) {
+        target.receivingCompany = patch.receivingCompany.trim();
+      }
+      target.warnings = rebuildWarnings(target);
+      if (state.sortBy) {
+        state.items = sort_(state.items, state.sortBy, state.sortOrder);
+      }
     },
     toggleSelectAll: (state) => {
       const total = state.items.length;
@@ -122,21 +209,35 @@ export const invoiceSlice = createSlice({
       state.items = items;
       state.sortBy = undefined;
     },
+    setProgress: (state, action: PayloadAction<InvoiceProgress | undefined>) => {
+      state.progress = action.payload;
+    },
+    clearErrors: (state) => {
+      state.errors = [];
+    },
     dismissNotice: (state) => {
       state.notice = undefined;
     },
   },
   extraReducers: (builder) => {
     builder.addCase(newFilesData.fulfilled, (state, action) => {
-      const items = [...state.items, ...action.payload.items];
+      const stamped = action.payload.items.map((item) => ({
+        ...item,
+        addedOrder: state.nextOrder++,
+      }));
+      const items = [...state.items, ...stamped];
       state.items = sort_(items, state.sortBy, state.sortOrder);
       state.errors = [...state.errors, ...action.payload.errors];
-      state.notice = `已添加 ${action.payload.items.length} 张发票`;
+      if (stamped.length > 0) {
+        state.notice = `已添加 ${stamped.length} 张发票`;
+      }
       state.pending = false;
+      state.progress = undefined;
     });
     builder.addCase(newFilesData.rejected, (state, action) => {
       state.errors.push(action.error.message || "读取发票失败");
       state.pending = false;
+      state.progress = undefined;
     });
     builder.addCase(newFilesData.pending, (state) => {
       state.pending = true;

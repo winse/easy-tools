@@ -16,13 +16,15 @@ import {
 import FileSaver from "file-saver";
 
 import classNames from "classnames";
-import shortid from "shortid";
 
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 import { ns } from "../../common/variables";
+import { formatTimestamp } from "../../common/format";
+import { buildZip } from "../../common/zip";
 import {
   actions,
   ImageFile,
+  ImageQuality,
   Margin,
 } from "../../features/image-to-pdf/imageToPdfSlice";
 import {
@@ -45,6 +47,7 @@ export function ImageToPdfTool() {
     pageSize,
     orientation,
     margin,
+    quality = "原图",
   } = useAppSelector((state) => state.imageToPdf.pageSetting);
 
   const [isPageSettingOpen, setPageSettingOpen] = React.useState(false);
@@ -74,7 +77,7 @@ export function ImageToPdfTool() {
     setBusy(true);
     try {
       if (openPreview) {
-        const bytes = await createPdf(files, pageSize, orientation, margin);
+        const bytes = await createPdf(files, pageSize, orientation, margin, quality);
         const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
         if (previewWindow) {
           previewWindow.location.href = url;
@@ -86,19 +89,34 @@ export function ImageToPdfTool() {
       }
 
       if (outputType === "SINGLE") {
-        for (let index = 0; index < files.length; index++) {
-          const single = await createPdf([files[index]], pageSize, orientation, margin);
+        if (files.length === 1) {
+          const single = await createPdf([files[0]], pageSize, orientation, margin, quality);
           FileSaver.saveAs(
             new Blob([single], { type: "application/pdf" }),
-            fileNameFor(files[index], index)
+            fileNameFor(files[0], 0)
           );
+          showSuccess("PDF 已导出");
+        } else {
+          const entries = [];
+          for (let index = 0; index < files.length; index++) {
+            const single = await createPdf([files[index]], pageSize, orientation, margin, quality);
+            entries.push({
+              name: fileNameFor(files[index], index),
+              data: single,
+            });
+          }
+          const zipBytes = buildZip(entries);
+          FileSaver.saveAs(
+            new Blob([zipBytes], { type: "application/zip" }),
+            `图片转PDF-${formatTimestamp()}.zip`
+          );
+          showSuccess(`已将 ${files.length} 个 PDF 打包为 ZIP 导出`);
         }
-        showSuccess(`已导出 ${files.length} 个 PDF`);
       } else {
-        const bytes = await createPdf(files, pageSize, orientation, margin);
+        const bytes = await createPdf(files, pageSize, orientation, margin, quality);
         FileSaver.saveAs(
           new Blob([bytes], { type: "application/pdf" }),
-          `i2p-${shortid.generate()}.pdf`
+          `图片转PDF-${formatTimestamp()}.pdf`
         );
         showSuccess("PDF 已导出");
       }
@@ -189,14 +207,21 @@ export function ImageToPdfTool() {
                   </ButtonGroup>
                   <Divider />
                   <ButtonGroup>
-                    <Button text="无水印" className="checked" disabled />
+                    {(["原图", "清晰", "紧凑"] as ImageQuality[]).map((value) => (
+                      <Button
+                        key={value}
+                        text={value}
+                        className={classNames({ checked: quality === value })}
+                        onClick={() => dispatch(actions.changeQuality(value))}
+                      />
+                    ))}
                   </ButtonGroup>
                 </div>
               }
             >
               <Button
                 className="page-setting-button"
-                text={`${pageSize}，${pageSize === "原图尺寸" ? "" : `${orientation}，`}${margin}`}
+                text={`${pageSize}，${pageSize === "原图尺寸" ? "" : `${orientation}，`}${margin}，${quality}`}
                 rightIcon={isPageSettingOpen ? "chevron-up" : "chevron-down"}
               />
             </Popover>
@@ -210,7 +235,7 @@ export function ImageToPdfTool() {
               onClick={() => void exportPdf(true)}
             />
             <Button
-              text="输出 PDF"
+              text={isSingleType && files.length > 1 ? "打包 ZIP" : "输出 PDF"}
               intent="primary"
               icon="export"
               disabled={!files.length || busy}

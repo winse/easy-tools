@@ -8,24 +8,28 @@ export type OutputType = "SINGLE" | "ALL";
 export type PageSize = "A4" | "原图尺寸";
 export type Orientation = "横向" | "纵向";
 export type Margin = "宽边距" | "窄边距" | "无边距";
+export type ImageQuality = "原图" | "清晰" | "紧凑";
 export type Watermark = "无水印";
 
 export interface IPageSetting {
   pageSize?: PageSize;
   orientation?: Orientation;
   margin?: Margin;
+  quality?: ImageQuality;
   watermark?: Watermark;
 }
 export class PageSetting implements IPageSetting {
   pageSize?: PageSize;
   orientation?: Orientation;
   margin?: Margin;
+  quality?: ImageQuality;
   watermark?: Watermark;
 
   constructor(setting: IPageSetting = {}) {
     this.pageSize = setting.pageSize || "A4";
     this.orientation = setting.orientation || "纵向";
     this.margin = setting.margin || "窄边距";
+    this.quality = setting.quality || "原图";
     this.watermark = setting.watermark || "无水印";
   }
 
@@ -34,10 +38,10 @@ export class PageSetting implements IPageSetting {
   }
 
   toString() {
-    const { pageSize, orientation, margin, watermark } = this;
+    const { pageSize, orientation, margin, quality } = this;
     return pageSize !== "原图尺寸"
-      ? `${pageSize}，${orientation}，${margin}，${watermark}`
-      : `${pageSize}，${watermark}`;
+      ? `${pageSize}，${orientation}，${margin}，${quality}`
+      : `${pageSize}，${margin}，${quality}`;
   }
 }
 
@@ -138,6 +142,18 @@ export const imageToPdfSlice = createSlice({
       state.files = files;
       state.sortBy = undefined;
     },
+    moveBy: (state, action: PayloadAction<{ index: number; delta: -1 | 1 }>) => {
+      const { index, delta } = action.payload;
+      const next = index + delta;
+      if (index < 0 || index >= state.files.length || next < 0 || next >= state.files.length) {
+        return;
+      }
+      const files = [...state.files];
+      const [moved] = files.splice(index, 1);
+      files.splice(next, 0, moved);
+      state.files = files;
+      state.sortBy = undefined;
+    },
     changeOutputType: (state, action: PayloadAction<OutputType>) => {
       state.outputType = action.payload;
     },
@@ -149,6 +165,9 @@ export const imageToPdfSlice = createSlice({
     },
     changeMargin: (state, action: PayloadAction<Margin>) => {
       state.pageSetting = state.pageSetting.set({ margin: action.payload });
+    },
+    changeQuality: (state, action: PayloadAction<ImageQuality>) => {
+      state.pageSetting = state.pageSetting.set({ quality: action.payload });
     },
     changeWatermark: (state, action: PayloadAction<Watermark>) => {
       state.pageSetting = state.pageSetting.set({ watermark: action.payload });

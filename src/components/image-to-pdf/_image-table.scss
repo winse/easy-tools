@@ -24,7 +24,8 @@
     position: relative;
     transition: background 0.15s ease, transform 0.15s ease;
 
-    &:hover {
+    &:hover,
+    &:focus-within {
       background-color: #f4f5f7;
 
       .image-cell-actions {
@@ -120,6 +121,12 @@
   small {
     font-size: 11px;
     color: #b6bfce;
+  }
+}
+
+@media (hover: none), (max-width: 900px) {
+  .image-list .image-cell .image-cell-actions {
+    opacity: 1;
   }
 }
 

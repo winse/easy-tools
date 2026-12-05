@@ -1,6 +1,7 @@
 import { PDFDocument, PDFImage, PageSizes, degrees } from "pdf-lib";
 import {
   ImageFile,
+  ImageQuality,
   Margin,
   Orientation,
   PageSize,
@@ -12,6 +13,12 @@ const MARGIN_POINTS: Record<Margin, number> = {
   无边距: 0,
 };
 
+const QUALITY_CONFIG: Record<ImageQuality, { maxEdge: number; jpegQuality: number; forceJpeg: boolean }> = {
+  原图: { maxEdge: Infinity, jpegQuality: 0.92, forceJpeg: false },
+  清晰: { maxEdge: 2000, jpegQuality: 0.82, forceJpeg: true },
+  紧凑: { maxEdge: 1280, jpegQuality: 0.68, forceJpeg: true },
+};
+
 function isTransparentFormat(file: File): boolean {
   const mime = (file.type || "").toLowerCase();
   if (mime === "image/png" || mime === "image/webp" || mime === "image/gif") {
@@ -21,7 +28,8 @@ function isTransparentFormat(file: File): boolean {
 }
 
 async function normalizeImageViaCanvas(
-  file: File
+  file: File,
+  quality: ImageQuality
 ): Promise<{ bytes: ArrayBuffer; format: "png" | "jpg" } | null> {
   if (typeof document === "undefined") return null;
 
@@ -29,13 +37,27 @@ async function normalizeImageViaCanvas(
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
 
+  const preset = QUALITY_CONFIG[quality] || QUALITY_CONFIG["原图"];
+
+  const drawScaled = (source: CanvasImageSource, srcW: number, srcH: number) => {
+    const maxDim = Math.max(srcW, srcH);
+    const scale = maxDim > preset.maxEdge ? preset.maxEdge / maxDim : 1;
+    const width = Math.max(1, Math.round(srcW * scale));
+    const height = Math.max(1, Math.round(srcH * scale));
+    canvas.width = width;
+    canvas.height = height;
+    if (preset.forceJpeg || !isTransparentFormat(file)) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+    }
+    ctx.drawImage(source, 0, 0, width, height);
+  };
+
   try {
     if (typeof createImageBitmap === "function") {
       const bitmap = await createImageBitmap(file);
       try {
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        ctx.drawImage(bitmap, 0, 0);
+        drawScaled(bitmap, bitmap.width, bitmap.height);
       } finally {
         bitmap.close();
       }
@@ -48,9 +70,7 @@ async function normalizeImageViaCanvas(
           el.onerror = () => reject(new Error(`无法加载图片：${file.name}`));
           el.src = url;
         });
-        canvas.width = img.naturalWidth || img.width;
-        canvas.height = img.naturalHeight || img.height;
-        ctx.drawImage(img, 0, 0);
+        drawScaled(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
       } finally {
         URL.revokeObjectURL(url);
       }
@@ -58,10 +78,10 @@ async function normalizeImageViaCanvas(
       return null;
     }
 
-    const usePng = isTransparentFormat(file);
+    const usePng = !preset.forceJpeg && isTransparentFormat(file);
     const mime = usePng ? "image/png" : "image/jpeg";
     const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, mime, usePng ? undefined : 0.92)
+      canvas.toBlob(resolve, mime, usePng ? undefined : preset.jpegQuality)
     );
     if (!blob) return null;
 
@@ -74,8 +94,12 @@ async function normalizeImageViaCanvas(
   }
 }
 
-async function embedImage(pdfDoc: PDFDocument, file: File): Promise<PDFImage> {
-  const normalized = await normalizeImageViaCanvas(file);
+async function embedImage(
+  pdfDoc: PDFDocument,
+  file: File,
+  quality: ImageQuality
+): Promise<PDFImage> {
+  const normalized = await normalizeImageViaCanvas(file, quality);
   if (normalized) {
     return normalized.format === "png"
       ? await pdfDoc.embedPng(normalized.bytes)
@@ -166,7 +190,8 @@ export async function createPdf(
   items: ImageFile[],
   pageSize: PageSize = "A4",
   orientation: Orientation = "纵向",
-  margin: Margin = "窄边距"
+  margin: Margin = "窄边距",
+  quality: ImageQuality = "原图"
 ) {
   if (!items.length) throw new Error("请先添加图片");
 
@@ -174,7 +199,7 @@ export async function createPdf(
   const pdfDoc = await PDFDocument.create();
 
   for (const item of items) {
-    const image = await embedImage(pdfDoc, item.file);
+    const image = await embedImage(pdfDoc, item.file, quality);
     const normalizedRotation = ((item.rotation % 360) + 360) % 360;
     const swapped = normalizedRotation % 180 !== 0;
     const naturalWidth = swapped ? image.height : image.width;

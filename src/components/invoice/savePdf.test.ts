@@ -3,7 +3,7 @@
  */
 import { PDFDocument, PageSizes, rgb } from "pdf-lib";
 import moment from "moment";
-import { exportInvoices } from "./savePdf";
+import { buildInvoiceCsv, exportInvoices } from "./savePdf";
 import { InvoiceItem } from "../../features/invoice/invoiceSlice";
 
 async function makePdfFile(
@@ -27,7 +27,7 @@ async function makePdfFile(
   } as unknown as File;
 }
 
-function makeInvoice(id: string, file: File): InvoiceItem {
+function makeInvoice(id: string, file: File, overrides: Partial<InvoiceItem> = {}): InvoiceItem {
   return {
     id,
     file,
@@ -35,11 +35,12 @@ function makeInvoice(id: string, file: File): InvoiceItem {
     time: moment("2025-01-01"),
     invoiceId: `12345678${id}`,
     amount: 100,
+    ...overrides,
   };
 }
 
 describe("exportInvoices", () => {
-  test("A4-2 uses real PageSizes.A4 dimensions instead of US Letter", async () => {
+  test("A4-2 uses portrait PageSizes.A4 dimensions", async () => {
     const file = await makePdfFile("inv1.pdf", 1);
     const bytes = await exportInvoices([makeInvoice("1", file)], "A4-2");
     const doc = await PDFDocument.load(bytes);
@@ -48,6 +49,17 @@ describe("exportInvoices", () => {
     const { width, height } = doc.getPage(0).getSize();
     expect(width).toBeCloseTo(PageSizes.A4[0], 2);
     expect(height).toBeCloseTo(PageSizes.A4[1], 2);
+  });
+
+  test("A4-4 uses landscape A4 dimensions", async () => {
+    const file = await makePdfFile("inv1.pdf", 1);
+    const bytes = await exportInvoices([makeInvoice("1", file)], "A4-4");
+    const doc = await PDFDocument.load(bytes);
+
+    expect(doc.getPageCount()).toBe(1);
+    const { width, height } = doc.getPage(0).getSize();
+    expect(width).toBeCloseTo(PageSizes.A4[1], 2);
+    expect(height).toBeCloseTo(PageSizes.A4[0], 2);
   });
 
   test("preserves all pages of multi-page invoices in A4-2 layout", async () => {
@@ -59,7 +71,6 @@ describe("exportInvoices", () => {
     );
     const doc = await PDFDocument.load(bytes);
 
-    // 2 + 1 = 3 invoice pages -> 2 A4 sheets at 2 slots per sheet
     expect(doc.getPageCount()).toBe(2);
   });
 
@@ -72,5 +83,17 @@ describe("exportInvoices", () => {
     const { width, height } = doc.getPage(0).getSize();
     expect(width).toBeCloseTo(500, 2);
     expect(height).toBeCloseTo(300, 2);
+  });
+});
+
+describe("buildInvoiceCsv", () => {
+  test("neutralizes CSV formula injection characters", async () => {
+    const file = await makePdfFile("=cmd.pdf", 1);
+    const csv = buildInvoiceCsv([
+      makeInvoice("1", file, { payer: "=SUM(A1:A2)", receivingCompany: "+EvilCo" }),
+    ]);
+    expect(csv).toContain(`"'=SUM(A1:A2)"`);
+    expect(csv).toContain(`"'+EvilCo"`);
+    expect(csv).toContain(`"'=cmd.pdf"`);
   });
 });

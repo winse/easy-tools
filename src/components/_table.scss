@@ -28,27 +28,31 @@
   }
 
   .table-cols-1 {
-    width: 81px;
+    width: 96px;
+    flex-shrink: 0;
   }
 
   .table-cols-2 {
-    width: 65px;
+    width: 82px;
+    flex-shrink: 0;
   }
 
   .table-cols-3 {
-    width: 75px;
+    width: 80px;
+    flex-shrink: 0;
   }
 
   .table-cols-4 {
-    width: 201px;
+    width: 190px;
+    flex-shrink: 0;
   }
 
   .table-cols-5 {
     flex-grow: 1;
+    min-width: 240px;
   }
 
   &-row .table-cols-5 {
-    // width: 250px;
     word-break: break-all;
   }
 
@@ -69,18 +73,20 @@
     }
 
     .table-cols-1,
-    .table-cols-2 {
+    .table-cols-2,
+    .table-cols-3 {
       display: flex;
       align-items: center;
       gap: 5px;
+      cursor: pointer;
 
       &:hover {
-        color: #4f5d79
+        color: #4f5d79;
       }
     }
 
     .table-cols-1 {
-      justify-content: end;
+      justify-content: center;
     }
 
     .bp5-button {
@@ -101,18 +107,19 @@
       margin-right: 3px;
 
       &.invalid {
-        background-color: rgba(255, 0, 0, 0.4);
+        background-color: #ffe3e3;
+        color: #c92a2a;
       }
 
       &.duplicate {
-        background-color: rgba(128, 128, 128, 0.4);
+        background-color: #fff3bf;
+        color: #b2531a;
       }
-      
+
       &.hidden {
         display: none;
       }
     }
-
   }
 
   &-body {
@@ -122,16 +129,29 @@
 
     .#{$ns}-table-row {
       padding: 12px 0;
+      border-left: 3px solid transparent;
+      transition: background-color 0.15s ease;
 
       &.invalid {
-        background-color: rgba(255, 0, 0, 0.4);
+        background-color: #fff5f5;
+        border-left-color: #e03131;
+
+        &:hover {
+          background-color: #ffe3e3;
+        }
       }
+
       &.duplicate {
-        background-color: rgba(128, 128, 128, 0.4);
+        background-color: #fff9db;
+        border-left-color: #f08c00;
+
+        &:hover {
+          background-color: #fff3bf;
+        }
       }
 
       .table-cols-5 {
-        color: #8b97af;
+        color: #5c6882;
       }
     }
   }
@@ -139,14 +159,17 @@
   &-footer {
     flex-shrink: 0;
     background-color: #f5f7f9;
+    border-top: 1px solid $table-border-color;
 
     .#{$ns}-table-row {
-      padding: 5px 10px;
-      gap: 5px;
+      padding: 6px 10px;
+      gap: 8px;
+      flex-wrap: wrap;
 
       .table-cols-5 {
-        justify-content: end;
-        gap: 15px
+        justify-content: flex-end;
+        gap: 15px;
+        min-width: auto;
       }
     }
 
@@ -157,9 +180,7 @@
 
   &-body,
   &-footer {
-
     .#{$ns}-table-row {
-
       &:hover {
         background-color: #f4f5f7;
       }
@@ -177,20 +198,28 @@
         margin-bottom: 0px;
       }
     }
-
   }
 
-  // 发票表格：高度随内容自适应
+  // 发票表格：高度随内容自适应，窄屏允许横向滚动不挤压列
   &.invoice-table {
     height: auto;
-    overflow: visible;
+    overflow: hidden;
+
+    .invoice-table-scroll {
+      overflow-x: auto;
+    }
+
+    .#{$ns}-table-head,
+    .#{$ns}-table-body {
+      min-width: 780px;
+    }
 
     .#{$ns}-table-body {
       overflow-y: visible;
 
       .#{$ns}-table-row {
         align-items: center;
-        padding: 6px 0;
+        padding: 8px 0;
 
         .table-cols-1,
         .table-cols-2,
@@ -210,5 +239,19 @@
   // 图片表格：保持固定高度，内部滚动
   &.image-to-pdf-table {
     height: 423px;
+  }
+}
+
+@media (max-width: 900px) {
+  .#{$ns}-table {
+    &-footer {
+      .#{$ns}-table-row {
+        .table-cols-5 {
+          margin-right: 0;
+          width: 100%;
+          justify-content: space-between;
+        }
+      }
+    }
   }
 }

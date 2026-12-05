@@ -6,7 +6,7 @@ import { PDFDocumentLoadingTask } from "pdfjs-dist";
 import moment from "moment";
 import { v4 as uuidv4 } from "uuid";
 import { AppDispatch } from "../../app/store";
-import { InvoiceItem } from "./invoiceSlice";
+import { actions, InvoiceItem } from "./invoiceSlice";
 import { TextItem } from "pdfjs-dist/types/src/display/api";
 
 const parseDate = (value: string) => {
@@ -181,23 +181,45 @@ export interface NewFilesResult {
   errors: string[];
 }
 
+const PARSE_CONCURRENCY = 4;
+
 export const newFilesData = createAsyncThunk<
   NewFilesResult,
   File[],
   { dispatch: AppDispatch }
->("fetch/newFilesData", async (files) => {
-  const items: InvoiceItem[] = [];
+>("fetch/newFilesData", async (files, { dispatch }) => {
+  const results: Array<InvoiceItem | null> = new Array(files.length).fill(null);
   const errors: string[] = [];
+  let cursor = 0;
+  let done = 0;
 
-  for (const file of files) {
-    try {
-      items.push(await parseFile(file));
-    } catch (error) {
-      errors.push(
-        `${file.name}：${error instanceof Error ? error.message : "解析失败"}`
-      );
+  dispatch(actions.setProgress({ done: 0, total: files.length }));
+
+  const worker = async () => {
+    while (cursor < files.length) {
+      const index = cursor++;
+      const file = files[index];
+      try {
+        results[index] = await parseFile(file);
+      } catch (error) {
+        errors.push(
+          `${file.name}：${error instanceof Error ? error.message : "解析失败"}`
+        );
+      } finally {
+        done += 1;
+        dispatch(actions.setProgress({ done, total: files.length }));
+      }
     }
-  }
+  };
 
-  return { items, errors };
+  const workers = Array.from(
+    { length: Math.min(PARSE_CONCURRENCY, files.length) },
+    () => worker()
+  );
+  await Promise.all(workers);
+
+  return {
+    items: results.filter((item): item is InvoiceItem => item !== null),
+    errors,
+  };
 });

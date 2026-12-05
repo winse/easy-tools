@@ -7,7 +7,13 @@ jest.mock("pdfjs-dist/webpack.mjs", () => ({ getDocument: jest.fn() }), {
 
 import moment from "moment";
 import { parseInvoiceLines } from "./fetchData";
-import invoiceReducer, { actions, InvoiceItem, InvoiceState } from "./invoiceSlice";
+import invoiceReducer, {
+  actions,
+  computeInvoiceStatuses,
+  InvoiceItem,
+  InvoiceState,
+  InvoiceStatus,
+} from "./invoiceSlice";
 
 describe("parseInvoiceLines", () => {
   test("does not truncate company names containing 名 or 称", () => {
@@ -50,14 +56,19 @@ describe("parseInvoiceLines", () => {
   });
 });
 
-describe("invoiceSlice AMOUNT sorting with NaN", () => {
-  const makeInvoice = (id: string, amount: number): InvoiceItem => ({
+describe("invoiceSlice", () => {
+  const makeInvoice = (
+    id: string,
+    amount: number,
+    overrides: Partial<InvoiceItem> = {}
+  ): InvoiceItem => ({
     id,
-    file: { name: `${id}.pdf`, type: "application/pdf", size: 1, lastModified: 0 } as File,
+    file: { name: `${id}.pdf`, type: "application/pdf", size: 100, lastModified: 0 } as File,
     type: "其他",
     time: moment("2025-01-01"),
     invoiceId: id,
     amount,
+    ...overrides,
   });
 
   test("keeps NaN amounts at the end in both ASC and DESC order", () => {
@@ -67,6 +78,7 @@ describe("invoiceSlice AMOUNT sorting with NaN", () => {
       sortOrder: "ASC",
       pending: false,
       errors: [],
+      nextOrder: 4,
     };
 
     const asc = invoiceReducer(state, actions.sortBy("AMOUNT"));
@@ -74,5 +86,60 @@ describe("invoiceSlice AMOUNT sorting with NaN", () => {
 
     const desc = invoiceReducer(asc, actions.sortOrder("DESC"));
     expect(desc.items.map((i) => i.id)).toEqual(["b", "a", "nan1"]);
+  });
+
+  test("computeInvoiceStatuses keeps duplicate detection stable regardless of sort order", () => {
+    const first = makeInvoice("1", 100, { invoiceId: "INV-001", addedOrder: 1 });
+    const second = makeInvoice("2", 100, { invoiceId: "INV-001", addedOrder: 2 });
+    const dupFileA = makeInvoice("3", NaN, {
+      invoiceId: "",
+      file: { name: "scan.pdf", type: "application/pdf", size: 512, lastModified: 0 } as File,
+      addedOrder: 3,
+    });
+    const dupFileB = makeInvoice("4", NaN, {
+      invoiceId: "",
+      file: { name: "scan.pdf", type: "application/pdf", size: 512, lastModified: 0 } as File,
+      addedOrder: 4,
+    });
+
+    // Reverse array order to simulate sorting
+    const statuses = computeInvoiceStatuses([dupFileB, second, dupFileA, first]);
+    expect(statuses.get("1")).toBeUndefined();
+    expect(statuses.get("2")).toBe(InvoiceStatus.duplicate);
+    expect(statuses.get("3")).toBe(InvoiceStatus.invalid);
+    expect(statuses.get("4")).toBe(InvoiceStatus.duplicate);
+  });
+
+  test("updateItem fixes missing fields and recalculates warnings", () => {
+    const state: InvoiceState = {
+      items: [
+        makeInvoice("scan", NaN, {
+          invoiceId: "",
+          warnings: ["未识别发票号码", "未识别金额", "购销方信息不完整"],
+        }),
+      ],
+      selectedItems: [],
+      sortOrder: "ASC",
+      pending: false,
+      errors: [],
+      nextOrder: 2,
+    };
+
+    const updated = invoiceReducer(
+      state,
+      actions.updateItem({
+        id: "scan",
+        patch: {
+          invoiceId: "20250001",
+          amount: 88.5,
+          payer: "买方公司",
+          receivingCompany: "卖方公司",
+        },
+      })
+    );
+
+    expect(updated.items[0].invoiceId).toBe("20250001");
+    expect(updated.items[0].amount).toBe(88.5);
+    expect(updated.items[0].warnings).toEqual([]);
   });
 });

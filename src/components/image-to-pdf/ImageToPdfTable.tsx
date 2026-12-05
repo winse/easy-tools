@@ -23,19 +23,23 @@ import "./_image-table.scss";
 
 export interface IImageCellProps extends Props {
   index: number;
+  total: number;
   item: ImageFile;
   preview?: (item: ImageFile) => void;
   deleteImage?: () => void;
   rotateImage?: () => void;
+  moveBy?: (delta: -1 | 1) => void;
   reorder?: (oldIndex: number, newIndex: number) => void;
 }
 
 export function ImageCell({
   index,
+  total,
   item,
   preview,
   deleteImage,
   rotateImage,
+  moveBy,
   reorder,
 }: IImageCellProps) {
   const imgRef = React.useRef<HTMLImageElement>(null);
@@ -98,8 +102,29 @@ export function ImageCell({
         <Button
           minimal
           small
+          icon="chevron-left"
+          title="前移一位"
+          aria-label="前移一位"
+          disabled={index === 0}
+          className={classNames({ "dragging-hidden": dragging })}
+          onClick={() => moveBy?.(-1)}
+        />
+        <Button
+          minimal
+          small
+          icon="chevron-right"
+          title="后移一位"
+          aria-label="后移一位"
+          disabled={index === total - 1}
+          className={classNames({ "dragging-hidden": dragging })}
+          onClick={() => moveBy?.(1)}
+        />
+        <Button
+          minimal
+          small
           icon="eye-open"
           title="预览"
+          aria-label="预览"
           className={classNames({ "dragging-hidden": dragging })}
           onClick={() => preview?.(item)}
         />
@@ -108,6 +133,7 @@ export function ImageCell({
           small
           icon="image-rotate-right"
           title="旋转 90°"
+          aria-label="旋转 90°"
           className={classNames({ "dragging-hidden": dragging })}
           onClick={() => rotateImage?.()}
         />
@@ -118,6 +144,7 @@ export function ImageCell({
           small
           icon="minus"
           title="删除"
+          aria-label="删除"
           onClick={() => deleteImage?.()}
         />
       </div>
@@ -180,17 +207,19 @@ export function ImageToPdfTable({
             <div className="image-empty">
               <Icon icon="media" size={28} />
               <span>添加图片，或将图片拖拽到这里</span>
-              <small>支持 PNG / JPG / WebP / GIF / BMP，可拖动卡片调整顺序</small>
+              <small>支持 PNG / JPG / WebP / GIF / BMP，可拖动或点击按钮调整顺序</small>
             </div>
           ) : (
             files.map((item, index) => (
               <ImageCell
                 key={item.id}
                 index={index}
+                total={files.length}
                 item={item}
                 preview={onPreview}
                 deleteImage={() => dispatch(actions.deleteFile(item.id))}
                 rotateImage={() => dispatch(actions.rotate(item.id))}
+                moveBy={(delta) => dispatch(actions.moveBy({ index, delta }))}
                 reorder={(oldIndex, newIndex) =>
                   dispatch(actions.reorder({ oldIndex, newIndex }))
                 }

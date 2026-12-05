@@ -1,4 +1,4 @@
-import { PDFDocument, PageSizes, StandardFonts, rgb, degrees } from "pdf-lib";
+import { PDFDocument, PDFImage, PageSizes, degrees } from "pdf-lib";
 import {
   ImageFile,
   Margin,
@@ -12,7 +12,76 @@ const MARGIN_POINTS: Record<Margin, number> = {
   无边距: 0,
 };
 
-async function embedImage(pdfDoc: PDFDocument, file: File) {
+function isTransparentFormat(file: File): boolean {
+  const mime = (file.type || "").toLowerCase();
+  if (mime === "image/png" || mime === "image/webp" || mime === "image/gif") {
+    return true;
+  }
+  return /\.(png|webp|gif)$/i.test(file.name);
+}
+
+async function normalizeImageViaCanvas(
+  file: File
+): Promise<{ bytes: ArrayBuffer; format: "png" | "jpg" } | null> {
+  if (typeof document === "undefined") return null;
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  try {
+    if (typeof createImageBitmap === "function") {
+      const bitmap = await createImageBitmap(file);
+      try {
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        ctx.drawImage(bitmap, 0, 0);
+      } finally {
+        bitmap.close();
+      }
+    } else if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error(`无法加载图片：${file.name}`));
+          el.src = url;
+        });
+        canvas.width = img.naturalWidth || img.width;
+        canvas.height = img.naturalHeight || img.height;
+        ctx.drawImage(img, 0, 0);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } else {
+      return null;
+    }
+
+    const usePng = isTransparentFormat(file);
+    const mime = usePng ? "image/png" : "image/jpeg";
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, mime, usePng ? undefined : 0.92)
+    );
+    if (!blob) return null;
+
+    return {
+      bytes: await blob.arrayBuffer(),
+      format: usePng ? "png" : "jpg",
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function embedImage(pdfDoc: PDFDocument, file: File): Promise<PDFImage> {
+  const normalized = await normalizeImageViaCanvas(file);
+  if (normalized) {
+    return normalized.format === "png"
+      ? await pdfDoc.embedPng(normalized.bytes)
+      : await pdfDoc.embedJpg(normalized.bytes);
+  }
+
   const data = await file.arrayBuffer();
   try {
     return await pdfDoc.embedPng(data);
@@ -21,12 +90,12 @@ async function embedImage(pdfDoc: PDFDocument, file: File) {
   }
 }
 
-function pageDimensions(pageSize: PageSize, orientation: Orientation): [number, number] {
+function pageDimensions(_pageSize: PageSize, orientation: Orientation): [number, number] {
   const [width, height] = PageSizes.A4;
   return orientation === "横向" ? [height, width] : [width, height];
 }
 
-interface Placement {
+export interface Placement {
   x: number;
   y: number;
   width: number;
@@ -36,15 +105,16 @@ interface Placement {
 
 /**
  * 计算图片在页面中的落位。
- * pdf-lib 的 rotate 以图片左下角 (x, y) 为中心逆时针旋转，
- * 因此这里按旋转后的包围盒反推锚点，保证图片居中且不被裁切。
+ * 预览使用 CSS 顺时针旋转（90°/180°/270°），而 pdf-lib 的 rotate 为以左下角 (x, y)
+ * 为锚点的逆时针旋转。这里将顺时针角度转换为 pdf-lib 的逆时针角度，并反推锚点以保证居中不裁切。
  */
-function placeImage(
+export function placeImage(
   image: { width: number; height: number },
   rotation: number,
   box: { x: number; y: number; width: number; height: number }
 ): Placement {
-  const swapped = rotation % 180 !== 0;
+  const normalizedRotation = ((rotation % 360) + 360) % 360;
+  const swapped = normalizedRotation % 180 !== 0;
   const rotatedWidth = swapped ? image.height : image.width;
   const rotatedHeight = swapped ? image.width : image.height;
   const scale = Math.min(box.width / rotatedWidth, box.height / rotatedHeight);
@@ -54,14 +124,15 @@ function placeImage(
   const centerX = box.x + box.width / 2;
   const centerY = box.y + box.height / 2;
 
-  switch (rotation) {
+  switch (normalizedRotation) {
     case 90:
+      // 顺时针 90° 等价于逆时针 270° (-90°)
       return {
-        x: centerX + drawHeight / 2,
-        y: centerY - drawWidth / 2,
+        x: centerX - drawHeight / 2,
+        y: centerY + drawWidth / 2,
         width: drawWidth,
         height: drawHeight,
-        rotate: 90,
+        rotate: 270,
       };
     case 180:
       return {
@@ -72,12 +143,13 @@ function placeImage(
         rotate: 180,
       };
     case 270:
+      // 顺时针 270° 等价于逆时针 90°
       return {
-        x: centerX - drawHeight / 2,
-        y: centerY + drawWidth / 2,
+        x: centerX + drawHeight / 2,
+        y: centerY - drawWidth / 2,
         width: drawWidth,
         height: drawHeight,
-        rotate: 270,
+        rotate: 90,
       };
     default:
       return {
@@ -100,11 +172,11 @@ export async function createPdf(
 
   const marginValue = MARGIN_POINTS[margin] ?? 24;
   const pdfDoc = await PDFDocument.create();
-  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
 
   for (const item of items) {
     const image = await embedImage(pdfDoc, item.file);
-    const swapped = item.rotation % 180 !== 0;
+    const normalizedRotation = ((item.rotation % 360) + 360) % 360;
+    const swapped = normalizedRotation % 180 !== 0;
     const naturalWidth = swapped ? image.height : image.width;
     const naturalHeight = swapped ? image.width : image.height;
 
@@ -124,7 +196,7 @@ export async function createPdf(
       width: Math.max(1, pageWidth - marginValue * 2),
       height: Math.max(1, pageHeight - marginValue * 2),
     };
-    const placed = placeImage(image, item.rotation, box);
+    const placed = placeImage(image, normalizedRotation, box);
 
     page.drawImage(image, {
       x: placed.x,
@@ -133,16 +205,6 @@ export async function createPdf(
       height: placed.height,
       rotate: placed.rotate ? degrees(placed.rotate) : undefined,
     });
-
-    if (marginValue >= 20) {
-      page.drawText(item.file.name, {
-        x: marginValue,
-        y: 10,
-        size: 8,
-        font,
-        color: rgb(0.6, 0.63, 0.68),
-      });
-    }
   }
 
   return await pdfDoc.save();

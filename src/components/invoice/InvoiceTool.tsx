@@ -49,14 +49,20 @@ export function InvoiceTool() {
   const selected = items.filter((item) => selectedItems.includes(item.id));
   const exportItems = selected.length ? selected : items;
 
-  const openPdf = async (fileName: string) => {
+  const openPdf = async () => {
+    const previewWindow = window.open("", "_blank");
     setBusy(true);
     try {
       const bytes = await exportInvoices(exportItems, layout);
       const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
-      window.open(url, "_blank");
+      if (previewWindow) {
+        previewWindow.location.href = url;
+      } else {
+        window.open(url, "_blank");
+      }
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (error) {
+      previewWindow?.close();
       showError(error instanceof Error ? error.message : "导出失败");
     } finally {
       setBusy(false);
@@ -171,7 +177,7 @@ export function InvoiceTool() {
             <Button
               text="打印 / 预览"
               disabled={busy || !exportItems.length}
-              onClick={() => void openPdf("preview")}
+              onClick={() => void openPdf()}
             />
             <Button
               text={selected.length ? `导出所选 ${selected.length} 张` : "导出全部"}

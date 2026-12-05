@@ -122,10 +122,19 @@ export const imageToPdfSlice = createSlice({
       action: PayloadAction<{ oldIndex: number; newIndex: number }>
     ) => {
       const { oldIndex, newIndex } = action.payload;
-      if (oldIndex === newIndex) return;
+      if (
+        oldIndex < 0 ||
+        oldIndex >= state.files.length ||
+        newIndex < 0 ||
+        newIndex > state.files.length
+      ) {
+        return;
+      }
+      const targetIndex = oldIndex < newIndex ? newIndex - 1 : newIndex;
+      if (oldIndex === targetIndex) return;
       const files = [...state.files];
       const [moved] = files.splice(oldIndex, 1);
-      files.splice(newIndex, 0, moved);
+      files.splice(targetIndex, 0, moved);
       state.files = files;
       state.sortBy = undefined;
     },

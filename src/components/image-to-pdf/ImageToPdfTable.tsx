@@ -166,8 +166,10 @@ export function ImageToPdfTable({
         if (!event.dataTransfer.files.length) return;
         event.preventDefault();
         setDraggingFile(false);
-        const dropped = Array.from(event.dataTransfer.files).filter((file) =>
-          /image\/(png|jpeg|jpg)/.test(file.type)
+        const dropped = Array.from(event.dataTransfer.files).filter(
+          (file) =>
+            file.type.startsWith("image/") ||
+            /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)
         );
         if (dropped.length) onFilesAdded?.(dropped);
       }}
@@ -178,7 +180,7 @@ export function ImageToPdfTable({
             <div className="image-empty">
               <Icon icon="media" size={28} />
               <span>添加图片，或将图片拖拽到这里</span>
-              <small>支持 PNG / JPG / JPEG，可拖动卡片调整顺序</small>
+              <small>支持 PNG / JPG / WebP / GIF / BMP，可拖动卡片调整顺序</small>
             </div>
           ) : (
             files.map((item, index) => (
@@ -276,7 +278,7 @@ export function ImageToPdfTable({
         ref={inputRef}
         style={{ display: "none" }}
         type="file"
-        accept="image/png,image/jpeg"
+        accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
         multiple
         onClick={(event) => event.stopPropagation()}
         onChange={(event) => {

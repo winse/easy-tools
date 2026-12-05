@@ -5,24 +5,30 @@ export type SortBy = "MODIFIED" | "TYPE" | "AMOUNT";
 export type SortOrder = "ASC" | "DESC";
 
 function sort_(items: InvoiceItem[], sortBy?: SortBy, sortOrder?: SortOrder) {
-  let files = [...items];
+  const files = [...items];
+  if (!sortBy) return files;
+  const dir = sortOrder === "DESC" ? -1 : 1;
+
   files.sort((a, b) => {
     switch (sortBy) {
       case "MODIFIED": {
         const delta = (a.time?.valueOf() || 0) - (b.time?.valueOf() || 0);
-        return delta > 0 ? 1 : delta === 0 ? 0 : -1;
+        return (delta > 0 ? 1 : delta === 0 ? 0 : -1) * dir;
       }
       case "TYPE":
-        return a.type.localeCompare(b.type);
-      case "AMOUNT":
-        return Math.sign(a.amount - b.amount);
+        return a.type.localeCompare(b.type) * dir;
+      case "AMOUNT": {
+        const aValid = Number.isFinite(a.amount);
+        const bValid = Number.isFinite(b.amount);
+        if (!aValid && !bValid) return 0;
+        if (!aValid) return 1;
+        if (!bValid) return -1;
+        return (a.amount - b.amount) * dir;
+      }
       default:
         return 0;
     }
   });
-  if (sortOrder === "DESC") {
-    files = files.reverse();
-  }
 
   return files;
 }

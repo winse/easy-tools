@@ -10,6 +10,7 @@
 
 # production
 /build
+/public/cmaps
 
 # misc
 .DS_Store

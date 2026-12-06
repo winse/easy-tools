@@ -5,7 +5,7 @@ jest.mock("pdfjs-dist/webpack.mjs", () => ({ getDocument: jest.fn() }), {
   virtual: true,
 });
 
-import moment from "moment";
+import { formatDate, parseDateString } from "../../common/format";
 import { parseInvoiceLines } from "./fetchData";
 import invoiceReducer, {
   actions,
@@ -27,7 +27,7 @@ describe("parseInvoiceLines", () => {
 
     const parsed = parseInvoiceLines(lines, 1);
     expect(parsed.invoiceId).toBe("24112000000123456789");
-    expect(parsed.time.format("YYYY-MM-DD")).toBe("2025-03-15");
+    expect(formatDate(parsed.time)).toBe("2025-03-15");
     expect(parsed.payer).toBe("名创优品（广州）有限责任公司");
     expect(parsed.receivingCompany).toBe("大名科技有限公司");
     expect(parsed.type).toBe("生活服务");
@@ -65,7 +65,7 @@ describe("invoiceSlice", () => {
     id,
     file: { name: `${id}.pdf`, type: "application/pdf", size: 100, lastModified: 0 } as File,
     type: "其他",
-    time: moment("2025-01-01"),
+    time: parseDateString("2025-01-01"),
     invoiceId: id,
     amount,
     ...overrides,
@@ -102,7 +102,6 @@ describe("invoiceSlice", () => {
       addedOrder: 4,
     });
 
-    // Reverse array order to simulate sorting
     const statuses = computeInvoiceStatuses([dupFileB, second, dupFileA, first]);
     expect(statuses.get("1")).toBeUndefined();
     expect(statuses.get("2")).toBe(InvoiceStatus.duplicate);

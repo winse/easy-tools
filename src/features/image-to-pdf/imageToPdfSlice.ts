@@ -9,41 +9,20 @@ export type PageSize = "A4" | "原图尺寸";
 export type Orientation = "横向" | "纵向";
 export type Margin = "宽边距" | "窄边距" | "无边距";
 export type ImageQuality = "原图" | "清晰" | "紧凑";
-export type Watermark = "无水印";
 
-export interface IPageSetting {
-  pageSize?: PageSize;
-  orientation?: Orientation;
-  margin?: Margin;
-  quality?: ImageQuality;
-  watermark?: Watermark;
+export interface PageSetting {
+  pageSize: PageSize;
+  orientation: Orientation;
+  margin: Margin;
+  quality: ImageQuality;
 }
-export class PageSetting implements IPageSetting {
-  pageSize?: PageSize;
-  orientation?: Orientation;
-  margin?: Margin;
-  quality?: ImageQuality;
-  watermark?: Watermark;
 
-  constructor(setting: IPageSetting = {}) {
-    this.pageSize = setting.pageSize || "A4";
-    this.orientation = setting.orientation || "纵向";
-    this.margin = setting.margin || "窄边距";
-    this.quality = setting.quality || "原图";
-    this.watermark = setting.watermark || "无水印";
-  }
-
-  set(patch: IPageSetting) {
-    return new PageSetting({ ...this, ...patch });
-  }
-
-  toString() {
-    const { pageSize, orientation, margin, quality } = this;
-    return pageSize !== "原图尺寸"
-      ? `${pageSize}，${orientation}，${margin}，${quality}`
-      : `${pageSize}，${margin}，${quality}`;
-  }
-}
+export const DEFAULT_PAGE_SETTING: PageSetting = {
+  pageSize: "A4",
+  orientation: "纵向",
+  margin: "窄边距",
+  quality: "原图",
+};
 
 export interface ImageFile {
   id: string;
@@ -63,7 +42,7 @@ const initialState: ImageToPdfState = {
   files: [],
   sortOrder: "ASC",
   outputType: "ALL",
-  pageSetting: new PageSetting(),
+  pageSetting: { ...DEFAULT_PAGE_SETTING },
 };
 
 const nameWithoutExt = (url: string = "") => {
@@ -158,19 +137,16 @@ export const imageToPdfSlice = createSlice({
       state.outputType = action.payload;
     },
     changePageSize: (state, action: PayloadAction<PageSize>) => {
-      state.pageSetting = state.pageSetting.set({ pageSize: action.payload });
+      state.pageSetting.pageSize = action.payload;
     },
     changeOrientation: (state, action: PayloadAction<Orientation>) => {
-      state.pageSetting = state.pageSetting.set({ orientation: action.payload });
+      state.pageSetting.orientation = action.payload;
     },
     changeMargin: (state, action: PayloadAction<Margin>) => {
-      state.pageSetting = state.pageSetting.set({ margin: action.payload });
+      state.pageSetting.margin = action.payload;
     },
     changeQuality: (state, action: PayloadAction<ImageQuality>) => {
-      state.pageSetting = state.pageSetting.set({ quality: action.payload });
-    },
-    changeWatermark: (state, action: PayloadAction<Watermark>) => {
-      state.pageSetting = state.pageSetting.set({ watermark: action.payload });
+      state.pageSetting.quality = action.payload;
     },
   },
 });

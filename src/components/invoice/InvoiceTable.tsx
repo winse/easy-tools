@@ -2,10 +2,10 @@ import React from "react";
 import { Button, Checkbox, Icon, InputGroup, Props } from "@blueprintjs/core";
 
 import classNames from "classnames";
-import moment from "moment";
 import { useAppDispatch, useAppSelector } from "../../app/hooks";
 
 import { ns } from "../../common/variables";
+import { formatDate, parseDateString } from "../../common/format";
 
 import "../_table.scss";
 import {
@@ -115,7 +115,7 @@ export function InvoiceTable({ className, keyword, statusFilter = "all" }: IInvo
     setEditingId(item.id);
     setDraft({
       type: item.type || "",
-      date: item.time?.isValid() ? item.time.format("YYYY-MM-DD") : "",
+      date: formatDate(item.time),
       amount: Number.isFinite(item.amount) ? String(item.amount) : "",
       invoiceId: item.invoiceId || "",
       payer: item.payer || "",
@@ -126,9 +126,7 @@ export function InvoiceTable({ className, keyword, statusFilter = "all" }: IInvo
   const saveEdit = () => {
     if (!editingId || !draft) return;
     const parsedAmount = draft.amount.trim() === "" ? NaN : Number(draft.amount.trim());
-    const parsedTime = draft.date.trim()
-      ? moment(draft.date.trim(), "YYYY-MM-DD", true)
-      : moment.invalid();
+    const parsedTime = draft.date.trim() ? parseDateString(draft.date.trim()) : null;
 
     dispatch(
       actions.updateItem({
@@ -136,7 +134,7 @@ export function InvoiceTable({ className, keyword, statusFilter = "all" }: IInvo
         patch: {
           type: draft.type,
           amount: Number.isFinite(parsedAmount) ? parsedAmount : NaN,
-          time: parsedTime.isValid() ? parsedTime : moment.invalid(),
+          time: parsedTime,
           invoiceId: draft.invoiceId,
           payer: draft.payer,
           receivingCompany: draft.receivingCompany,
@@ -270,9 +268,7 @@ export function InvoiceTable({ className, keyword, statusFilter = "all" }: IInvo
                       onChange={() => dispatch(actions.toggleSelect(item.id))}
                     />
                   </div>
-                  <div className="table-cols-2">
-                    {item.time?.isValid() ? item.time.format("YYYY-MM-DD") : "-"}
-                  </div>
+                  <div className="table-cols-2">{formatDate(item.time) || "-"}</div>
                   <div className="table-cols-3">
                     {Number.isFinite(item.amount) ? `￥${item.amount.toFixed(2)}` : "-"}
                   </div>

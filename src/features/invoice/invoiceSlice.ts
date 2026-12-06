@@ -1,5 +1,4 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import moment from "moment";
 import { newFilesData } from "./fetchData";
 
 export type SortBy = "MODIFIED" | "TYPE" | "AMOUNT";
@@ -13,7 +12,9 @@ function sort_(items: InvoiceItem[], sortBy?: SortBy, sortOrder?: SortOrder) {
   files.sort((a, b) => {
     switch (sortBy) {
       case "MODIFIED": {
-        const delta = (a.time?.valueOf() || 0) - (b.time?.valueOf() || 0);
+        const aTime = a.time ?? 0;
+        const bTime = b.time ?? 0;
+        const delta = aTime - bTime;
         return (delta > 0 ? 1 : delta === 0 ? 0 : -1) * dir;
       }
       case "TYPE":
@@ -43,7 +44,8 @@ export interface InvoiceItem {
   id: string;
   file: File;
   type: string;
-  time: moment.Moment;
+  /** 开票日期时间戳（毫秒），null 表示未识别 */
+  time: number | null;
   invoiceId: string;
   amount: number;
   payer?: string;
@@ -54,7 +56,7 @@ export interface InvoiceItem {
 
 export interface InvoiceEditPatch {
   type?: string;
-  time?: moment.Moment;
+  time?: number | null;
   invoiceId?: string;
   amount?: number;
   payer?: string;
@@ -126,12 +128,10 @@ export function computeInvoiceStatuses(
 }
 
 function rebuildWarnings(item: InvoiceItem): string[] {
-  const preserved = (item.warnings || []).filter(
-    (w) => w.startsWith("多页发票")
-  );
+  const preserved = (item.warnings || []).filter((w) => w.startsWith("多页发票"));
   if (!item.invoiceId) preserved.push("未识别发票号码");
   if (!Number.isFinite(item.amount)) preserved.push("未识别金额");
-  if (!item.time?.isValid()) preserved.push("未识别开票日期");
+  if (item.time === null || !Number.isFinite(item.time)) preserved.push("未识别开票日期");
   if (!item.payer || !item.receivingCompany) preserved.push("购销方信息不完整");
   return preserved;
 }

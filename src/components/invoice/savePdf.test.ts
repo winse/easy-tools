@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 import { PDFDocument, PageSizes, rgb } from "pdf-lib";
-import moment from "moment";
+import { parseDateString } from "../../common/format";
 import { buildInvoiceCsv, exportInvoices } from "./savePdf";
 import { InvoiceItem } from "../../features/invoice/invoiceSlice";
 
@@ -32,7 +32,7 @@ function makeInvoice(id: string, file: File, overrides: Partial<InvoiceItem> = {
     id,
     file,
     type: "餐饮服务",
-    time: moment("2025-01-01"),
+    time: parseDateString("2025-01-01"),
     invoiceId: `12345678${id}`,
     amount: 100,
     ...overrides,

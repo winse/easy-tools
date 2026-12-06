@@ -7,6 +7,7 @@ import {
   PDFPageDrawPageOptions,
   rgb,
 } from "pdf-lib";
+import { formatDate } from "../../common/format";
 import { InvoiceItem } from "../../features/invoice/invoiceSlice";
 
 export type InvoiceLayout = "A4-2" | "A4-4" | "original";
@@ -137,7 +138,7 @@ export function buildInvoiceCsv(items: InvoiceItem[]) {
     ...items.map((item, index) => [
       index + 1,
       item.type,
-      item.time?.format("YYYY-MM-DD") || "",
+      formatDate(item.time),
       Number.isNaN(item.amount) ? "" : item.amount.toFixed(2),
       item.invoiceId,
       item.payer,

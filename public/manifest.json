@@ -1,15 +1,15 @@
 {
-  "short_name": "发票管理",
-  "name": "一款便捷的发票管理工具",
+  "short_name": "轻工具箱",
+  "name": "轻工具箱 - 本地发票整理与图片转 PDF",
   "icons": [
     {
-      "src": "favicon.png",
-      "type": "image/png",
-      "sizes": "32x32"
+      "src": "favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
     }
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#000000",
-  "background_color": "#ffffff"
+  "theme_color": "#3b5bdb",
+  "background_color": "#f6f8fb"
 }

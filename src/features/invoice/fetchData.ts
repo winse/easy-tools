@@ -3,20 +3,11 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import * as pdfjsLib from "pdfjs-dist/webpack.mjs";
 import { PDFDocumentLoadingTask } from "pdfjs-dist";
 
-import moment from "moment";
 import { v4 as uuidv4 } from "uuid";
 import { AppDispatch } from "../../app/store";
+import { parseDateString } from "../../common/format";
 import { actions, InvoiceItem } from "./invoiceSlice";
 import { TextItem } from "pdfjs-dist/types/src/display/api";
-
-const parseDate = (value: string) => {
-  const match = value.match(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?/);
-  if (match) {
-    return moment(`${match[1]}-${match[2]}-${match[3]}`, "YYYY-MM-DD");
-  }
-  const digits = value.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
-  return digits ? moment(`${digits[1]}-${digits[2]}-${digits[3]}`, "YYYY-MM-DD") : moment.invalid();
-};
 
 export function buildLines(items: TextItem[]) {
   const sorted = items
@@ -46,7 +37,7 @@ export function buildLines(items: TextItem[]) {
 
 export interface ParsedInvoiceFields {
   type: string;
-  time: moment.Moment;
+  time: number | null;
   invoiceId: string;
   amount: number;
   payer: string;
@@ -66,7 +57,7 @@ export function parseInvoiceLines(allLines: string[][], numPages = 1): ParsedInv
   let invoiceId = "";
   let type = "其他";
   let amount = NaN;
-  let time = moment.invalid();
+  let time: number | null = null;
   let payer = "";
   let receivingCompany = "";
 
@@ -98,7 +89,7 @@ export function parseInvoiceLines(allLines: string[][], numPages = 1): ParsedInv
     if (/开票日期[:：]/.test(line)) {
       const dateMatch = line.match(/开票日期[:：](.+)/);
       if (dateMatch?.[1]) {
-        time = parseDate(dateMatch[1]);
+        time = parseDateString(dateMatch[1]);
       }
     }
 
@@ -122,7 +113,7 @@ export function parseInvoiceLines(allLines: string[][], numPages = 1): ParsedInv
 
   if (!invoiceId) warnings.push("未识别发票号码");
   if (!Number.isFinite(amount)) warnings.push("未识别金额");
-  if (!time.isValid()) warnings.push("未识别开票日期");
+  if (time === null) warnings.push("未识别开票日期");
   if (!payer || !receivingCompany) warnings.push("购销方信息不完整");
 
   return {
@@ -164,7 +155,7 @@ async function parseFile(file: File): Promise<InvoiceItem> {
       id: uuidv4(),
       file,
       type: parsed.type,
-      time: parsed.time.isValid() ? parsed.time : moment(file.lastModified),
+      time: parsed.time !== null ? parsed.time : file.lastModified || null,
       invoiceId: parsed.invoiceId,
       amount: parsed.amount,
       payer: parsed.payer,

@@ -1,5 +1,12 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
-import { Button, FocusStyleManager, Icon, IconName, Position, Toaster } from "@blueprintjs/core";
+import {
+  Button,
+  FocusStyleManager,
+  Icon,
+  IconName,
+  OverlayToaster,
+  Position,
+} from "@blueprintjs/core";
 
 import classNames from "classnames";
 
@@ -11,14 +18,14 @@ import "./App.scss";
 
 FocusStyleManager.onlyShowFocusOnTabs();
 
-const toaster = Toaster.create({ position: Position.TOP_RIGHT });
+let toasterInstance: OverlayToaster | null = null;
 
 export function showError(message: string) {
-  toaster.show({ message, intent: "danger", icon: "error", timeout: 6000 });
+  toasterInstance?.show({ message, intent: "danger", icon: "error", timeout: 6000 });
 }
 
 export function showSuccess(message: string) {
-  toaster.show({ message, intent: "success", icon: "tick", timeout: 3000 });
+  toasterInstance?.show({ message, intent: "success", icon: "tick", timeout: 3000 });
 }
 
 const tools: {
@@ -86,6 +93,12 @@ export default function App() {
 
   return (
     <div className="application">
+      <OverlayToaster
+        position={Position.TOP_RIGHT}
+        ref={(ref) => {
+          toasterInstance = ref;
+        }}
+      />
       <header className="app-header">
         <div className="app-brand">
           <span className="app-brand-mark">ET</span>
